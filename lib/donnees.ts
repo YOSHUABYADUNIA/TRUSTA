@@ -2,7 +2,6 @@ import type {
   Cotisation,
   Membre,
   Post,
-  Profil,
   Projet,
   Regle,
   TourDePart,
@@ -15,7 +14,6 @@ export interface EtatTrusta {
   cotisations: Cotisation[];
   tours: TourDePart[];
   regles: Regle[];
-  profil: Profil;
 }
 
 export const etatInitial: EtatTrusta = {
@@ -128,11 +126,4 @@ export const etatInitial: EtatTrusta = {
     { id: "rg4", texte: "Toute idée devenant projet doit être validée par le modérateur ou son auteur." },
     { id: "rg5", texte: "Le matériel communautaire est inventorié et rendu après usage." },
   ],
-  profil: {
-    nom: "",
-    quartier: "",
-    telephone: "",
-    competences: "",
-    bio: "",
-  },
 };

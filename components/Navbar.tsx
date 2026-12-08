@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 
 const liens = [
   { href: "/", libelle: "Accueil" },
@@ -13,6 +14,7 @@ const liens = [
 
 export default function Navbar() {
   const pathname = usePathname();
+  const { utilisateur, profil, deconnexion } = useAuth();
   const [ouvert, setOuvert] = useState(false);
 
   return (
@@ -41,6 +43,30 @@ export default function Navbar() {
               {l.libelle}
             </Link>
           ))}
+          {utilisateur ? (
+            <div className="flex items-center gap-2 ml-2">
+              <Link
+                href="/profil"
+                className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-[#135641] text-sm font-semibold"
+                title={utilisateur.email ?? ""}
+              >
+                <span className="grid place-items-center w-6 h-6 rounded-full bg-[#d4af37] text-[#062a1f] text-xs font-black">
+                  {profil.nom ? profil.nom.trim().charAt(0).toUpperCase() : "?"}
+                </span>
+                {profil.nom || "Mon profil"}
+              </Link>
+              <button
+                onClick={() => deconnexion()}
+                className="px-3 py-2 rounded-lg text-sm font-medium text-[#faf6ec]/85 hover:bg-[#135641]"
+              >
+                Déconnexion
+              </button>
+            </div>
+          ) : (
+            <Link href="/connexion" className="btn-or ml-2 !py-1.5">
+              Se connecter
+            </Link>
+          )}
         </nav>
 
         <button
@@ -68,6 +94,25 @@ export default function Navbar() {
               {l.libelle}
             </Link>
           ))}
+          {utilisateur ? (
+            <button
+              onClick={() => {
+                setOuvert(false);
+                deconnexion();
+              }}
+              className="block w-full text-left px-4 py-3 text-sm font-medium text-[#faf6ec]/85"
+            >
+              Déconnexion ({profil.nom || utilisateur.email})
+            </button>
+          ) : (
+            <Link
+              href="/connexion"
+              onClick={() => setOuvert(false)}
+              className="block px-4 py-3 text-sm font-semibold text-[#d4af37]"
+            >
+              Se connecter
+            </Link>
+          )}
         </nav>
       )}
     </header>

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useTrusta } from "@/components/StoreProvider";
+import { useAuth } from "@/components/AuthProvider";
+import Link from "next/link";
 import type { Projet, TypeBesoin } from "@/lib/types";
 
 const libellesType: Record<TypeBesoin, string> = {
@@ -128,7 +130,8 @@ function CarteProjet({ projet }: { projet: Projet }) {
 }
 
 export default function ProjetsPage() {
-  const { projets, ajouterProjet, profil } = useTrusta();
+  const { projets, ajouterProjet } = useTrusta();
+  const { profil, utilisateur } = useAuth();
   const [titre, setTitre] = useState("");
   const [description, setDescription] = useState("");
 
@@ -154,6 +157,14 @@ export default function ProjetsPage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Créer un projet</h2>
+        {!utilisateur && (
+          <div className="carte mb-4 !bg-[#f1e9d6] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[#1c2b25]/80">
+              Connecte-toi pour lancer un projet et mobiliser des bénévoles.
+            </p>
+            <Link href="/connexion" className="btn-or !py-1.5">Se connecter / S&apos;inscrire</Link>
+          </div>
+        )}
         <form
           className="carte space-y-4"
           onSubmit={(e) => {
