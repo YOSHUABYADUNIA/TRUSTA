@@ -44,6 +44,42 @@ Ouvrir [http://localhost:3000](http://localhost:3000).
 > Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) activent le client dans
 > `lib/supabase.ts` pour brancher la persistance distante.
 
+## Schéma Supabase
+
+Les migrations SQL se trouvent dans `supabase/migrations/` :
+
+- `0001_schema_trusta.sql` — tables (`profils`, `membres`, `regles`, `cotisations`,
+  `tours_de_part`, `projets`, `projet_roles`, `besoins`, `posts`), types énumérés, index,
+  trigger `updated_at` et politiques RLS.
+- `0002_seed_demo.sql` — jeu de données de démonstration (optionnel).
+
+### Application du schéma
+
+**Option A — SQL Editor (le plus simple)**
+
+1. Créer le projet sur [supabase.com](https://supabase.com).
+2. Ouvrir **SQL Editor → New query**.
+3. Coller le contenu de `0001_schema_trusta.sql` puis **Run** (répéter avec `0002_seed_demo.sql` si souhaité).
+
+**Option B — Supabase CLI**
+
+```bash
+npm install -g supabase
+supabase link --project-ref <référence-du-projet>
+supabase db push
+```
+
+Récupérer ensuite **Project URL** et **anon public key** (Settings → API) dans `.env.local` :
+
+```bash
+NEXT_PUBLIC_SUPABASE_URL=https://<référence>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé-anon>
+```
+
+> Sécurité : les politiques RLS livrées sont ouvertes (réseau de confiance, sans authentification
+> activée). Après avoir activé Supabase Auth, restreindre les policies d'écriture aux rôles
+> `moderateur` / `tresorier` définis dans `public.membres`.
+
 ## Déploiement Vercel
 
 1. Pousser le dépôt sur GitHub.
