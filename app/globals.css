@@ -1,43 +1,26 @@
 @import "tailwindcss";
 
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
 @theme inline {
-  --color-vert: #0b3d2e;
-  --color-vert-fonce: #062a1f;
-  --color-vert-clair: #135641;
-  --color-or: #d4af37;
-  --color-or-clair: #e9cf7a;
-  --color-creme: #faf6ec;
-  --color-creme-fonce: #f1e9d6;
-  --color-encre: #1c2b25;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #ededed;
+  }
+}
+
 body {
-  background: var(--color-creme);
-  color: var(--color-encre);
-}
-
-.btn-or {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#d4af37] px-4 py-2 text-sm font-semibold text-[#062a1f] transition hover:bg-[#e9cf7a] disabled:opacity-50;
-}
-
-.btn-vert {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg bg-[#0b3d2e] px-4 py-2 text-sm font-semibold text-[#faf6ec] transition hover:bg-[#135641] disabled:opacity-50;
-}
-
-.btn-contour {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg border border-[#0b3d2e] px-4 py-2 text-sm font-semibold text-[#0b3d2e] transition hover:bg-[#0b3d2e] hover:text-[#faf6ec] disabled:opacity-50;
-}
-
-.carte {
-  @apply rounded-xl border border-[#e6dcc2] bg-white p-5 shadow-sm;
-}
-
-.champ {
-  @apply w-full rounded-lg border border-[#d8ceb2] bg-white px-3 py-2 text-sm text-[#1c2b25] outline-none focus:border-[#d4af37] focus:ring-2 focus:ring-[#d4af37]/40;
-}
-
-.badge {
-  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
 }
