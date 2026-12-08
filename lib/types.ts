@@ -1,0 +1,74 @@
+export type Intention = "entraide" | "info" | "alerte" | "idee";
+
+export type StatutPost = "ouvert" | "resolu";
+
+export type TypeBesoin = "materiel" | "tache" | "besoin";
+
+export interface Post {
+  id: string;
+  auteur: string;
+  intention: Intention;
+  titre: string;
+  contenu: string;
+  date: string;
+  statut: StatutPost;
+  reactions: number;
+  convertiEnProjet?: string;
+}
+
+export interface Besoin {
+  id: string;
+  type: TypeBesoin;
+  libelle: string;
+  quantite?: string;
+  prisPar?: string;
+}
+
+export interface Projet {
+  id: string;
+  titre: string;
+  description: string;
+  auteur: string;
+  date: string;
+  statut: "en_cours" | "termine";
+  roles: { id: string; nom: string; occupePar?: string }[];
+  besoins: Besoin[];
+}
+
+export interface Membre {
+  id: string;
+  nom: string;
+  role: "membre" | "moderateur" | "tresorier";
+  quartier?: string;
+  telephone?: string;
+  depuis: string;
+}
+
+export interface Cotisation {
+  id: string;
+  membre: string;
+  montant: number;
+  periode: string;
+  payee: boolean;
+}
+
+export interface TourDePart {
+  id: string;
+  beneficiaire: string;
+  montant: number;
+  date: string;
+  statut: "a_venir" | "verse";
+}
+
+export interface Regle {
+  id: string;
+  texte: string;
+}
+
+export interface Profil {
+  nom: string;
+  quartier: string;
+  telephone: string;
+  competences: string;
+  bio: string;
+}
