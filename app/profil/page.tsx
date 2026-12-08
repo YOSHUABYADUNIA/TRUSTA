@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
 import type { Profil } from "@/lib/types";
 
-const champsVides: Profil = { nom: "", quartier: "", telephone: "", competences: "", bio: "" };
-
-function FormulaireProfil({ profil }: { profil: Profil }) {
-  const { majProfil, supprimerProfil } = useTrusta();
-  const [form, setForm] = useState<Profil>(profil);
+function FormulaireProfil({ profilInitial, email }: { profilInitial: Profil; email?: string }) {
+  const { majProfil, supprimerProfil, deconnexion } = useAuth();
+  const [form, setForm] = useState<Profil>(profilInitial);
   const [confirmation, setConfirmation] = useState("");
+  const [erreur, setErreur] = useState("");
   const [confirmerSuppression, setConfirmerSuppression] = useState(false);
+  const [enCours, setEnCours] = useState(false);
 
   const set = (k: keyof Profil) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -18,17 +20,15 @@ function FormulaireProfil({ profil }: { profil: Profil }) {
   return (
     <form
       className="carte space-y-4"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (!form.nom.trim()) return;
-        majProfil({
-          nom: form.nom.trim(),
-          quartier: form.quartier.trim(),
-          telephone: form.telephone.trim(),
-          competences: form.competences.trim(),
-          bio: form.bio.trim(),
-        });
-        setConfirmation("Profil enregistré. Ta parole vaut de l'or !");
+        setEnCours(true);
+        setErreur("");
+        const resultat = await majProfil(form);
+        setEnCours(false);
+        if (resultat.erreur) setErreur(resultat.erreur);
+        else setConfirmation("Profil enregistré. Ta parole vaut de l'or !");
       }}
     >
       <div className="grid sm:grid-cols-2 gap-4">
@@ -54,7 +54,12 @@ function FormulaireProfil({ profil }: { profil: Profil }) {
         <textarea className="champ" rows={3} value={form.bio} onChange={set("bio")} placeholder="Quelques mots sur toi et ce que tu apportes à la communauté…" />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn-or">Enregistrer</button>
+        <button type="submit" className="btn-or" disabled={enCours}>
+          {enCours ? "Enregistrement…" : "Enregistrer"}
+        </button>
+        <button type="button" className="btn-contour" onClick={() => deconnexion()}>
+          Se déconnecter
+        </button>
         {!confirmerSuppression ? (
           <button type="button" className="text-red-700 hover:underline text-sm font-semibold" onClick={() => setConfirmerSuppression(true)}>
             Supprimer mon profil
@@ -65,11 +70,13 @@ function FormulaireProfil({ profil }: { profil: Profil }) {
             <button
               type="button"
               className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800"
-              onClick={() => {
-                supprimerProfil();
-                setForm(champsVides);
+              onClick={async () => {
+                setEnCours(true);
+                const resultat = await supprimerProfil();
+                setEnCours(false);
                 setConfirmerSuppression(false);
-                setConfirmation("Profil supprimé.");
+                if (resultat.erreur) setErreur(resultat.erreur);
+                else setConfirmation("Profil supprimé. À bientôt sur TRUSTA !");
               }}
             >
               Oui, supprimer
@@ -81,12 +88,33 @@ function FormulaireProfil({ profil }: { profil: Profil }) {
         )}
       </div>
       {confirmation && <p className="text-sm font-semibold text-emerald-700">{confirmation}</p>}
+      {erreur && <p className="text-sm font-semibold text-red-700">{erreur}</p>}
+      <p className="text-xs text-[#1c2b25]/50">
+        Ton compte de connexion ({email ?? "email"}) est géré par Supabase Auth ; cette page gère ton profil communautaire.
+      </p>
     </form>
   );
 }
 
 export default function ProfilPage() {
-  const { profil, posts, projets } = useTrusta();
+  const { utilisateur, profil, pret } = useAuth();
+  const { posts, projets } = useTrusta();
+
+  if (!pret) {
+    return <p className="text-sm text-[#1c2b25]/60">Chargement du profil…</p>;
+  }
+
+  if (!utilisateur) {
+    return (
+      <div className="max-w-md mx-auto carte text-center space-y-4">
+        <h1 className="text-2xl font-bold text-[#0b3d2e]">Connexion requise</h1>
+        <p className="text-sm text-[#1c2b25]/70">
+          Connecte-toi pour compléter, modifier ou supprimer ton profil TRUSTA.
+        </p>
+        <Link href="/connexion" className="btn-or">Se connecter / S&apos;inscrire</Link>
+      </div>
+    );
+  }
 
   const complet = Object.values(profil).some((v) => v.trim() !== "");
   const mesPosts = profil.nom ? posts.filter((p) => p.auteur === profil.nom).length : 0;
@@ -110,6 +138,7 @@ export default function ProfilPage() {
           </div>
           <p className="mt-3 font-bold text-[#0b3d2e]">{profil.nom || "Profil non complété"}</p>
           <p className="text-xs text-[#1c2b25]/60">{profil.quartier || "Quartier non renseigné"}</p>
+          <p className="text-xs text-[#1c2b25]/50 mt-1">{utilisateur.email}</p>
         </div>
         <div className="carte">
           <p className="text-xs uppercase tracking-wide text-[#1c2b25]/60">Publications</p>
@@ -125,7 +154,7 @@ export default function ProfilPage() {
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">
           {complet ? "Modifier mon profil" : "Compléter mon profil"}
         </h2>
-        <FormulaireProfil key={JSON.stringify(profil)} profil={profil} />
+        <FormulaireProfil key={profil.nom || "vide"} profilInitial={profil} email={utilisateur.email ?? undefined} />
       </section>
     </div>
   );

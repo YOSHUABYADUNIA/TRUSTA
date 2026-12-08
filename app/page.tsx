@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { intentions, useTrusta } from "@/components/StoreProvider";
+import { useAuth } from "@/components/AuthProvider";
 import type { Intention, Post } from "@/lib/types";
 
 function BadgePost({ post }: { post: Post }) {
@@ -64,7 +65,8 @@ function CartePost({ post }: { post: Post }) {
 }
 
 export default function AccueilPage() {
-  const { posts, ajouterPost, profil } = useTrusta();
+  const { posts, ajouterPost } = useTrusta();
+  const { profil, utilisateur } = useAuth();
   const [filtre, setFiltre] = useState<Intention | "tous">("tous");
   const [intention, setIntention] = useState<Intention>("entraide");
   const [auteur, setAuteur] = useState("");
@@ -99,6 +101,14 @@ export default function AccueilPage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Publier une information</h2>
+        {!utilisateur && (
+          <div className="carte mb-4 !bg-[#f1e9d6] flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-[#1c2b25]/80">
+              Connecte-toi pour publier, soutenir et faire évoluer les informations de la communauté.
+            </p>
+            <Link href="/connexion" className="btn-or !py-1.5">Se connecter / S&apos;inscrire</Link>
+          </div>
+        )}
         <form
           className="carte space-y-4"
           onSubmit={(e) => {
@@ -112,7 +122,7 @@ export default function AccueilPage() {
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Ton nom</label>
-              <input className="champ" value={auteur} onChange={(e) => setAuteur(e.target.value)} placeholder={profil.nom || "Ex : Awa D."} />
+              <input className="champ" value={auteur} onChange={(e) => setAuteur(e.target.value)} placeholder={profil.nom || "Ex : Awa D."} disabled={!!utilisateur} />
             </div>
             <div>
               <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Intention</label>

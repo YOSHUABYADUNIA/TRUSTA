@@ -43,8 +43,24 @@ Ouvrir [http://localhost:3000](http://localhost:3000).
 > Sans clés Supabase, les données de démonstration sont conservées dans le `localStorage` du
 > navigateur. Dès que `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` sont définies
 > (`.env.local` ou Vercel), l'application charge et enregistre automatiquement les posts, projets,
-> rôles, besoins, membres, cotisations, tours de part et règles dans les tables Supabase
-> (le profil reste local tant que Supabase Auth n'est pas activé).
+> rôles, besoins, membres, cotisations, tours de part et règles dans les tables Supabase.
+
+## Authentification
+
+Inscription / connexion par **email + mot de passe** et par **Google**, via Supabase Auth
+(page `/connexion`). Chaque compte est lié à une ligne de `public.profils` (même `id` que
+`auth.users`) et rejoint automatiquement la table `public.membres` à l'inscription.
+
+### Activer Google
+
+1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → créer un
+   **OAuth client ID** (type *Web application*)
+2. Origines autorisées : `https://<référence>.supabase.co` et l'URL du site
+   (ex. `https://trusta-pink.vercel.app`)
+3. URI de redirection autorisé : `https://<référence>.supabase.co/auth/v1/callback`
+4. Supabase → **Authentication → Providers → Google** : activer et coller le
+   *Client ID* et le *Client Secret*
+5. Dans **Authentication → URL Configuration**, ajouter l'URL du site en *Redirect URL*
 
 ## Schéma Supabase
 
@@ -54,6 +70,11 @@ Les migrations SQL se trouvent dans `supabase/migrations/` :
   `tours_de_part`, `projets`, `projet_roles`, `besoins`, `posts`), types énumérés, index,
   trigger `updated_at` et politiques RLS.
 - `0002_seed_demo.sql` — jeu de données de démonstration (optionnel).
+- `0003_auth_rls.sql` — lecture publique, écriture réservée aux membres connectés,
+  profils gérés par leur propriétaire.
+- `0004_rls_roles.sql` — durcissement : `user_id` sur posts/projets, modification/suppression
+  par l'auteur ou le créateur, cotisations et tours réservés au trésorier/modérateur,
+  règles et gestion des membres réservées au modérateur.
 
 ### Application du schéma
 
@@ -78,9 +99,9 @@ NEXT_PUBLIC_SUPABASE_URL=https://<référence>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé-anon>
 ```
 
-> Sécurité : les politiques RLS livrées sont ouvertes (réseau de confiance, sans authentification
-> activée). Après avoir activé Supabase Auth, restreindre les policies d'écriture aux rôles
-> `moderateur` / `tresorier` définis dans `public.membres`.
+> Sécurité : lecture publique (transparence communautaire), écriture réservée aux comptes
+> vérifiés, et actions sensibles limitées par rôle (`moderateur`, `tresorier`) ou par
+> propriétaire — voir `0003_auth_rls.sql` et `0004_rls_roles.sql`.
 
 ## Déploiement Vercel
 

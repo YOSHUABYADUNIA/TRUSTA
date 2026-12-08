@@ -1,0 +1,260 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import type { Session, User } from "@supabase/supabase-js";
+import { creerClientSupabase } from "@/lib/supabase";
+import type { Membre, Profil } from "@/lib/types";
+
+const supabase = creerClientSupabase();
+
+const profilVide: Profil = { nom: "", quartier: "", telephone: "", competences: "", bio: "" };
+
+export interface ResultatAuth {
+  erreur?: string;
+  message?: string;
+}
+
+interface ContexteAuth {
+  pret: boolean;
+  utilisateur: User | null;
+  profil: Profil;
+  monRole: Membre["role"] | null;
+  inscription: (email: string, motDePasse: string, nom: string) => Promise<ResultatAuth>;
+  connexion: (email: string, motDePasse: string) => Promise<ResultatAuth>;
+  connexionGoogle: () => Promise<ResultatAuth>;
+  deconnexion: () => Promise<void>;
+  majProfil: (profil: Profil) => Promise<ResultatAuth>;
+  supprimerProfil: () => Promise<ResultatAuth>;
+}
+
+const Ctx = createContext<ContexteAuth | null>(null);
+
+function traduireErreur(message: string): string {
+  if (message.includes("Invalid login credentials")) return "Email ou mot de passe incorrect.";
+  if (message.includes("User already registered")) return "Un compte existe déjà avec cet email.";
+  if (message.toLowerCase().includes("password"))
+    return "Le mot de passe doit contenir au moins 6 caractères.";
+  if (message.toLowerCase().includes("email"))
+    return "Adresse email invalide.";
+  return message;
+}
+
+async function chargerOuCreerProfil(
+  utilisateur: User,
+): Promise<{ profil: Profil; role: Membre["role"] | null }> {
+  const { data } = await supabase!
+    .from("profils")
+    .select("nom, quartier, telephone, competences, bio")
+    .eq("id", utilisateur.id)
+    .maybeSingle();
+
+  const profil: Profil = data
+    ? {
+        nom: data.nom ?? "",
+        quartier: data.quartier ?? "",
+        telephone: data.telephone ?? "",
+        competences: data.competences ?? "",
+        bio: data.bio ?? "",
+      }
+    : await creerProfil(utilisateur);
+
+  const { data: membre } = await supabase!
+    .from("membres")
+    .select("role")
+    .eq("nom", profil.nom)
+    .maybeSingle();
+
+  return { profil, role: (membre?.role as Membre["role"] | undefined) ?? null };
+}
+
+async function creerProfil(utilisateur: User): Promise<Profil> {
+  const nom =
+    (utilisateur.user_metadata?.full_name as string | undefined) ||
+    (utilisateur.user_metadata?.name as string | undefined) ||
+    (utilisateur.user_metadata?.nom as string | undefined) ||
+    utilisateur.email?.split("@")[0] ||
+    "Membre TRUSTA";
+  const profil: Profil = { ...profilVide, nom };
+  await supabase!
+    .from("profils")
+    .upsert({
+      id: utilisateur.id,
+      nom,
+      quartier: null,
+      telephone: null,
+      competences: null,
+      bio: null,
+    });
+  return profil;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [pret, setPret] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profil, setProfil] = useState<Profil>(profilVide);
+  const [monRole, setMonRole] = useState<Membre["role"] | null>(null);
+
+  const utilisateur = session?.user ?? null;
+
+  useEffect(() => {
+    if (!supabase) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPret(true);
+      return;
+    }
+    let annule = false;
+    (async () => {
+      const { data } = await supabase!.auth.getSession();
+      const sessionInitiale = data.session;
+      if (annule) return;
+      setSession(sessionInitiale);
+      if (sessionInitiale?.user) {
+        const { profil: p, role } = await chargerOuCreerProfil(sessionInitiale.user);
+        if (annule) return;
+        setProfil(p);
+        setMonRole(role);
+      }
+      setPret(true);
+    })();
+
+    const { data: abonnement } = supabase!.auth.onAuthStateChange((_evt, nouvelleSession) => {
+      setSession(nouvelleSession);
+      if (nouvelleSession?.user) {
+        (async () => {
+          const { profil: p, role } = await chargerOuCreerProfil(nouvelleSession.user);
+          setProfil(p);
+          setMonRole(role);
+        })();
+      } else {
+        setProfil(profilVide);
+        setMonRole(null);
+      }
+    });
+
+    return () => {
+      annule = true;
+      abonnement.subscription.unsubscribe();
+    };
+  }, []);
+
+  const inscription = useCallback<ContexteAuth["inscription"]>(async (email, motDePasse, nom) => {
+    if (!supabase) return { erreur: "Supabase n'est pas configuré." };
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password: motDePasse,
+      options: { data: { nom } },
+    });
+    if (error) return { erreur: traduireErreur(error.message) };
+    if (!data.session) {
+      return {
+        message:
+          "Compte créé ! Vérifie ta boîte mail pour confirmer ton adresse, puis connecte-toi.",
+      };
+    }
+    const { error: errProfil } = await supabase
+      .from("profils")
+      .upsert({
+        id: data.user!.id,
+        nom: nom.trim(),
+        quartier: null,
+        telephone: null,
+        competences: null,
+        bio: null,
+      });
+    if (errProfil) return { erreur: errProfil.message };
+    const { error: errMembre } = await supabase
+      .from("membres")
+      .insert({ nom: nom.trim(), role: "membre" });
+    if (errMembre) return { erreur: errMembre.message };
+    setMonRole("membre");
+    return {};
+  }, []);
+
+  const connexion = useCallback<ContexteAuth["connexion"]>(async (email, motDePasse) => {
+    if (!supabase) return { erreur: "Supabase n'est pas configuré." };
+    const { error } = await supabase.auth.signInWithPassword({ email, password: motDePasse });
+    if (error) return { erreur: traduireErreur(error.message) };
+    return {};
+  }, []);
+
+  const connexionGoogle = useCallback<ContexteAuth["connexionGoogle"]>(async () => {
+    if (!supabase) return { erreur: "Supabase n'est pas configuré." };
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/connexion` },
+    });
+    if (error) return { erreur: traduireErreur(error.message) };
+    return {};
+  }, []);
+
+  const deconnexion = useCallback(async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  }, []);
+
+  const majProfil = useCallback<ContexteAuth["majProfil"]>(async (nouveauProfil) => {
+    if (!supabase || !session?.user) return { erreur: "Connexion requise." };
+    const { error } = await supabase.from("profils").upsert({
+      id: session.user.id,
+      nom: nouveauProfil.nom.trim(),
+      quartier: nouveauProfil.quartier.trim() || null,
+      telephone: nouveauProfil.telephone.trim() || null,
+      competences: nouveauProfil.competences.trim() || null,
+      bio: nouveauProfil.bio.trim() || null,
+    });
+    if (error) return { erreur: error.message };
+    setProfil(nouveauProfil);
+    const { data: membre } = await supabase
+      .from("membres")
+      .select("role")
+      .eq("nom", nouveauProfil.nom.trim())
+      .maybeSingle();
+    setMonRole((membre?.role as Membre["role"] | undefined) ?? null);
+    return {};
+  }, [session]);
+
+  const supprimerProfil = useCallback<ContexteAuth["supprimerProfil"]>(async () => {
+    if (!supabase || !session?.user) return { erreur: "Connexion requise." };
+    const { error: errMembre } = await supabase
+      .from("membres")
+      .delete()
+      .eq("nom", profil.nom);
+    if (errMembre) return { erreur: errMembre.message };
+    const { error } = await supabase.from("profils").delete().eq("id", session.user.id);
+    if (error) return { erreur: error.message };
+    await supabase.auth.signOut();
+    return {};
+  }, [session, profil]);
+
+  return (
+    <Ctx.Provider
+      value={{
+        pret,
+        utilisateur,
+        profil,
+        monRole,
+        inscription,
+        connexion,
+        connexionGoogle,
+        deconnexion,
+        majProfil,
+        supprimerProfil,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useAuth doit être utilisé dans AuthProvider");
+  return ctx;
+}
