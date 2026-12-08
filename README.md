@@ -40,9 +40,11 @@ npm run dev
 
 Ouvrir [http://localhost:3000](http://localhost:3000).
 
-> Les données de démonstration sont conservées dans le `localStorage` du navigateur. Les clés
-> Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) activent le client dans
-> `lib/supabase.ts` pour brancher la persistance distante.
+> Sans clés Supabase, les données de démonstration sont conservées dans le `localStorage` du
+> navigateur. Dès que `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` sont définies
+> (`.env.local` ou Vercel), l'application charge et enregistre automatiquement les posts, projets,
+> rôles, besoins, membres, cotisations, tours de part et règles dans les tables Supabase
+> (le profil reste local tant que Supabase Auth n'est pas activé).
 
 ## Schéma Supabase
 
