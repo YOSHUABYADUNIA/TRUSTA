@@ -1,195 +1,69 @@
-"use client";
+import Image from "next/image";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
-import { intentions, useTrusta } from "@/components/StoreProvider";
-import type { Intention, Post } from "@/lib/types";
-
-function BadgePost({ post }: { post: Post }) {
-  const conf = intentions.find((i) => i.valeur === post.intention)!;
-  return <span className={`badge ${conf.couleur}`}>{conf.libelle}</span>;
-}
-
-function CartePost({ post }: { post: Post }) {
-  const { resoudrePost, reagirPost, transformerEnProjet } = useTrusta();
-  const [message, setMessage] = useState("");
-
+export default function Home() {
   return (
-    <article className="carte">
-      <div className="flex items-start justify-between gap-3 mb-2">
-        <BadgePost post={post} />
-        <span
-          className={`badge ${
-            post.statut === "ouvert"
-              ? "bg-amber-100 text-amber-800 border border-amber-300"
-              : "bg-emerald-100 text-emerald-800 border border-emerald-300"
-          }`}
-        >
-          {post.statut === "ouvert" ? "Ouvert" : "Résolu"}
-        </span>
-      </div>
-      <h3 className="text-lg font-bold text-[#0b3d2e]">{post.titre}</h3>
-      <p className="text-sm text-[#1c2b25]/80 mt-1 whitespace-pre-line">{post.contenu}</p>
-      <div className="flex flex-wrap items-center gap-3 mt-4 text-xs text-[#1c2b25]/60">
-        <span className="font-semibold text-[#0b3d2e]">{post.auteur}</span>
-        <span>{post.date}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mt-4">
-        <button className="btn-contour !py-1.5" onClick={() => reagirPost(post.id)}>
-          👍 Soutenir ({post.reactions})
-        </button>
-        <button className="btn-vert !py-1.5" onClick={() => resoudrePost(post.id)}>
-          {post.statut === "ouvert" ? "Marquer résolu" : "Rouvrir"}
-        </button>
-        {post.intention === "idee" && !post.convertiEnProjet && (
-          <button
-            className="btn-or !py-1.5"
-            onClick={() => {
-              transformerEnProjet(post);
-              setMessage("Idée convertie en projet commun !");
-            }}
-          >
-            ⚡ Créer un projet commun
-          </button>
-        )}
-        {post.intention === "idee" && post.convertiEnProjet && (
-          <Link href="/projets" className="text-sm font-semibold text-[#0b3d2e] underline decoration-[#d4af37]">
-            Voir le projet créé →
-          </Link>
-        )}
-        {message && <span className="text-xs font-semibold text-emerald-700">{message}</span>}
-      </div>
-    </article>
-  );
-}
-
-export default function AccueilPage() {
-  const { posts, ajouterPost, profil } = useTrusta();
-  const [filtre, setFiltre] = useState<Intention | "tous">("tous");
-  const [intention, setIntention] = useState<Intention>("entraide");
-  const [auteur, setAuteur] = useState("");
-  const [titre, setTitre] = useState("");
-  const [contenu, setContenu] = useState("");
-
-  const postsFiltres = useMemo(
-    () => (filtre === "tous" ? posts : posts.filter((p) => p.intention === filtre)),
-    [posts, filtre],
-  );
-
-  const compte = (i: Intention) => posts.filter((p) => p.intention === i).length;
-
-  return (
-    <div className="space-y-8">
-      <section className="rounded-2xl bg-[#0b3d2e] text-[#faf6ec] px-6 py-10 sm:px-10">
-        <p className="uppercase tracking-[0.3em] text-[#d4af37] text-xs font-bold">Réseau communautaire</p>
-        <h1 className="mt-3 text-3xl sm:text-4xl font-black">
-          Ici, une information devient une <span className="text-[#d4af37]">action</span>.
-        </h1>
-        <p className="mt-3 max-w-2xl text-[#faf6ec]/85">
-          TRUSTA est l&apos;espace où ta communauté s&apos;informe, s&apos;entraide et cotise pour réaliser de
-          vrais projets. Find your Kindred : ici c&apos;est ta famille, ta parole vaut de l&apos;or.
-        </p>
-        <div className="flex flex-wrap gap-3 mt-6">
-          <Link href="/projets" className="btn-or">Découvrir les projets</Link>
-          <Link href="/communaute" className="btn-contour !border-[#d4af37] !text-[#e9cf7a] hover:!bg-[#d4af37] hover:!text-[#062a1f]">
-            Rejoindre la communauté
-          </Link>
-        </div>
-      </section>
-
-      <section>
-        <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Publier une information</h2>
-        <form
-          className="carte space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!titre.trim() || !contenu.trim()) return;
-            ajouterPost({ auteur: auteur.trim() || profil.nom.trim() || "Membre TRUSTA", intention, titre, contenu });
-            setTitre("");
-            setContenu("");
-          }}
-        >
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Ton nom</label>
-              <input className="champ" value={auteur} onChange={(e) => setAuteur(e.target.value)} placeholder={profil.nom || "Ex : Awa D."} />
-            </div>
-            <div>
-              <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Intention</label>
-              <select className="champ" value={intention} onChange={(e) => setIntention(e.target.value as Intention)}>
-                {intentions.map((i) => (
-                  <option key={i.valeur} value={i.valeur}>{i.libelle}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Titre</label>
-            <input className="champ" value={titre} onChange={(e) => setTitre(e.target.value)} placeholder="Ex : Recherche aide pour réparer la pompe du quartier" />
-          </div>
-          <div>
-            <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Détails</label>
-            <textarea className="champ" rows={3} value={contenu} onChange={(e) => setContenu(e.target.value)} placeholder="Explique ta demande, ton alerte ou ton idée..." />
-          </div>
-          <div className="flex items-center gap-3">
-            <button type="submit" className="btn-or">Publier</button>
-            {intention === "idee" && (
-              <span className="text-xs text-[#1c2b25]/60">
-                Les autres membres soutiennent ton idée, puis le modérateur ou toi pouvez la basculer en projet commun.
-              </span>
-            )}
-          </div>
-        </form>
-      </section>
-
-      <section>
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 className="text-2xl font-bold text-[#0b3d2e]">Fil d&apos;information de la communauté</h2>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setFiltre("tous")}
-              className={`badge cursor-pointer border ${filtre === "tous" ? "bg-[#0b3d2e] text-[#faf6ec] border-[#0b3d2e]" : "bg-white text-[#0b3d2e] border-[#d8ceb2]"}`}
+    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
+      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
+        <Image
+          className="dark:invert h-5 w-[100px]"
+          src="/next.svg"
+          alt="Next.js logo"
+          width={100}
+          height={20}
+          priority
+        />
+        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
+          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
+            To get started, edit the{" "}
+            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
+              page.tsx
+            </code>{" "}
+            file.
+          </h1>
+          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
+            Looking for a starting point or more instructions? Head over to{" "}
+            <a
+              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+              className="font-medium text-zinc-950 dark:text-zinc-50"
             >
-              Tous
-            </button>
-            {intentions.map((i) => (
-              <button
-                key={i.valeur}
-                onClick={() => setFiltre(i.valeur)}
-                className={`badge cursor-pointer border ${filtre === i.valeur ? i.couleur : "bg-white text-[#0b3d2e] border-[#d8ceb2]"}`}
-              >
-                {i.libelle} ({compte(i.valeur)})
-              </button>
-            ))}
-          </div>
+              Templates
+            </a>{" "}
+            or the{" "}
+            <a
+              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+              className="font-medium text-zinc-950 dark:text-zinc-50"
+            >
+              Learning
+            </a>{" "}
+            center.
+          </p>
         </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          {postsFiltres.map((p) => (
-            <CartePost key={p.id} post={p} />
-          ))}
-          {postsFiltres.length === 0 && (
-            <p className="text-sm text-[#1c2b25]/60">Aucune information pour cette intention.</p>
-          )}
+        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
+          <a
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
+            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <Image
+              className="dark:invert h-[14px] w-4"
+              src="/vercel.svg"
+              alt="Vercel logomark"
+              width={16}
+              height={14}
+            />
+            Deploy Now
+          </a>
+          <a
+            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
+            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Documentation
+          </a>
         </div>
-      </section>
-
-      <section className="carte bg-[#f1e9d6]">
-        <h3 className="font-bold text-[#0b3d2e]">Parcours membre : de l&apos;idée à l&apos;action</h3>
-        <ol className="mt-3 grid gap-3 sm:grid-cols-4 text-sm">
-          {[
-            ["1. Publier", "Un membre partage une info, une demande d'entraide ou une idée."],
-            ["2. Mobiliser", "La communauté soutient et réagit : l'idée gagne des soutiens."],
-            ["3. Basculer", "Le modérateur ou l'auteur transforme l'idée en projet commun."],
-            ["4. Agir", "Rôles, matériel, tâches et bénévoles s'organisent dans Projets & Actions."],
-          ].map(([t, d]) => (
-            <li key={t} className="rounded-lg border border-[#e6dcc2] bg-white p-4">
-              <p className="font-bold text-[#0b3d2e]">{t}</p>
-              <p className="mt-1 text-[#1c2b25]/75">{d}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      </main>
     </div>
   );
 }
