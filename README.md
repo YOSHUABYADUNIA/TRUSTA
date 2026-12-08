@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TRUSTA
 
-## Getting Started
+**Find your Kindred — ici c'est ta famille, ta parole vaut de l'or.**
 
-First, run the development server:
+TRUSTA est la plateforme du réseau communautaire : la communauté s'informe, s'entraide et cotise
+pour faire des projets. Une information se transforme directement en action ou en projet communautaire.
+
+## Stack
+
+- [Next.js](https://nextjs.org) (App Router) + TypeScript
+- Tailwind CSS v4
+- Supabase (prêt à brancher via variables d'environnement)
+- Déploiement : Vercel
+
+## Branding
+
+- Vert profond `#0b3d2e` · Vert foncé `#062a1f` · Vert clair `#135641`
+- Or `#d4af37` · Or clair `#e9cf7a`
+- Blanc crème `#faf6ec` · Crème foncé `#f1e9d6`
+
+## Pages
+
+1. **Accueil** (`/`) — le fil d'information par intention : *entraide, info utile, alerte locale,
+   idée de projet*. Chaque demande d'entraide porte un badge **Ouvert** qui devient **Résolu** une
+   fois l'aide trouvée. Une idée de projet soutenue par plusieurs membres peut être basculée en
+   **projet commun** par le modérateur ou l'auteur de l'idée.
+2. **Projets & Actions** (`/projets`) — concrétiser les idées : projets, rôles, matériel, tâches,
+   besoins et bénévoles qui se portent volontaires.
+3. **Communauté** (`/communaute`) — ajouter / supprimer des membres, ajouter et suivre les
+   cotisations, partager les tours de part et définir les règles à suivre.
+4. **Profil** (`/profil`) — compléter, modifier ou supprimer son profil.
+
+## Démarrage
 
 ```bash
+npm install
+cp .env.example .env.local   # optionnel : renseigner les clés Supabase
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Ouvrir [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> Les données de démonstration sont conservées dans le `localStorage` du navigateur. Les clés
+> Supabase (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) activent le client dans
+> `lib/supabase.ts` pour brancher la persistance distante.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Déploiement Vercel
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Pousser le dépôt sur GitHub.
+2. Importer le projet sur [Vercel](https://vercel.com/new).
+3. Ajouter les variables d'environnement Supabase si utilisées.
