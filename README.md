@@ -28,7 +28,10 @@ pour faire des projets. Une information se transforme directement en action ou e
    besoins et bénévoles qui se portent volontaires.
 3. **Communauté** (`/communaute`) — ajouter / supprimer des membres, ajouter et suivre les
    cotisations, partager les tours de part et définir les règles à suivre.
-4. **Profil** (`/profil`) — compléter, modifier ou supprimer son profil.
+4. **Messages** (`/messages`) — échanger des messages privés entre membres connectés
+   (badge de messages non lus, conversation par membre).
+5. **Profil** (`/profil`) — compléter, modifier ou supprimer son profil, avec photo
+   de profil (upload vers Supabase Storage ou URL d'image).
 
 ## Démarrage
 
@@ -47,20 +50,11 @@ Ouvrir [http://localhost:3000](http://localhost:3000).
 
 ## Authentification
 
-Inscription / connexion par **email + mot de passe** et par **Google**, via Supabase Auth
-(page `/connexion`). Chaque compte est lié à une ligne de `public.profils` (même `id` que
-`auth.users`) et rejoint automatiquement la table `public.membres` à l'inscription.
+Inscription / connexion par **email + mot de passe**, via Supabase Auth (page `/connexion`).
+Chaque compte est lié à une ligne de `public.profils` (même `id` que `auth.users`) et rejoint
+automatiquement la table `public.membres` à l'inscription.
 
-### Activer Google
-
-1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → créer un
-   **OAuth client ID** (type *Web application*)
-2. Origines autorisées : `https://<référence>.supabase.co` et l'URL du site
-   (ex. `https://trusta-pink.vercel.app`)
-3. URI de redirection autorisé : `https://<référence>.supabase.co/auth/v1/callback`
-4. Supabase → **Authentication → Providers → Google** : activer et coller le
-   *Client ID* et le *Client Secret*
-5. Dans **Authentication → URL Configuration**, ajouter l'URL du site en *Redirect URL*
+> La connexion Google a été retirée (configuration Google Cloud non disponible).
 
 ## Schéma Supabase
 
@@ -75,6 +69,10 @@ Les migrations SQL se trouvent dans `supabase/migrations/` :
 - `0004_rls_roles.sql` — durcissement : `user_id` sur posts/projets, modification/suppression
   par l'auteur ou le créateur, cotisations et tours réservés au trésorier/modérateur,
   règles et gestion des membres réservées au modérateur.
+- `0005_nettoyage_demo.sql` — supprime les données de démonstration (projet 100 % réel).
+- `0006_messages_avatars.sql` — table `messages` (messagerie privée entre membres,
+  RLS : chacun ne voit que ses propres messages), colonne `photo_url` sur `profils`
+  et bucket Storage public `avatars` (un dossier par utilisateur).
 
 ### Application du schéma
 

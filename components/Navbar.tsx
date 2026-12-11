@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 const liens = [
   { href: "/", libelle: "Accueil" },
   { href: "/projets", libelle: "Projets & Actions" },
+  { href: "/messages", libelle: "Messages" },
   { href: "/communaute", libelle: "Communauté" },
   { href: "/profil", libelle: "Profil" },
 ];
@@ -50,9 +51,18 @@ export default function Navbar() {
                 className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-[#135641] text-sm font-semibold"
                 title={utilisateur.email ?? ""}
               >
-                <span className="grid place-items-center w-6 h-6 rounded-full bg-[#d4af37] text-[#062a1f] text-xs font-black">
-                  {profil.nom ? profil.nom.trim().charAt(0).toUpperCase() : "?"}
-                </span>
+                {profil.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={profil.photoUrl}
+                    alt=""
+                    className="w-6 h-6 rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="grid place-items-center w-6 h-6 rounded-full bg-[#d4af37] text-[#062a1f] text-xs font-black">
+                    {profil.nom ? profil.nom.trim().charAt(0).toUpperCase() : "?"}
+                  </span>
+                )}
                 {profil.nom || "Mon profil"}
               </Link>
               <button
