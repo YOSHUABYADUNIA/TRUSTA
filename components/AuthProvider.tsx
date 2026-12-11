@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { creerClientSupabase } from "@/lib/supabase";
-import type { Membre, Profil } from "@/lib/types";
+import type { Groupe, Membre, Profil } from "@/lib/types";
 
 const supabase = creerClientSupabase();
 
@@ -31,6 +31,11 @@ interface ContexteAuth {
   deconnexion: () => Promise<void>;
   majProfil: (profil: Profil) => Promise<ResultatAuth>;
   changerPhoto: (fichier: File | null, urlManuelle?: string) => Promise<ResultatAuth>;
+  monGroupe: Groupe | null;
+  creerMonGroupe: (nom: string) => Promise<ResultatAuth>;
+  rejoindreGroupe: (code: string) => Promise<ResultatAuth>;
+  quitterGroupe: () => Promise<void>;
+  ajouterMembreGroupe: (profilId: string) => Promise<ResultatAuth>;
   supprimerProfil: () => Promise<ResultatAuth>;
 }
 
@@ -105,11 +110,27 @@ async function creerProfil(utilisateur: User): Promise<Profil> {
   return profil;
 }
 
+async function chargerGroupe(utilisateur: User): Promise<Groupe | null> {
+  const { data } = await supabase!
+    .from("groupe_membres")
+    .select("groupes(id, nom, code_invitation, createur_id)")
+    .eq("utilisateur_id", utilisateur.id)
+    .maybeSingle();
+  const g =
+    (data as unknown as {
+      groupes: { id: string; nom: string; code_invitation: string; createur_id: string } | null;
+    } | null)?.groupes ?? null;
+  return g
+    ? { id: g.id, nom: g.nom, codeInvitation: g.code_invitation, createurId: g.createur_id }
+    : null;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [pret, setPret] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [profil, setProfil] = useState<Profil>(profilVide);
   const [monRole, setMonRole] = useState<Membre["role"] | null>(null);
+  const [monGroupe, setMonGroupe] = useState<Groupe | null>(null);
 
   const utilisateur = session?.user ?? null;
 
@@ -127,9 +148,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(sessionInitiale);
       if (sessionInitiale?.user) {
         const { profil: p, role } = await chargerOuCreerProfil(sessionInitiale.user);
+        const groupe = await chargerGroupe(sessionInitiale.user);
         if (annule) return;
         setProfil(p);
         setMonRole(role);
+        setMonGroupe(groupe);
       }
       setPret(true);
     })();
@@ -139,12 +162,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (nouvelleSession?.user) {
         (async () => {
           const { profil: p, role } = await chargerOuCreerProfil(nouvelleSession.user);
+          const groupe = await chargerGroupe(nouvelleSession.user);
           setProfil(p);
           setMonRole(role);
+          setMonGroupe(groupe);
         })();
       } else {
         setProfil(profilVide);
         setMonRole(null);
+        setMonGroupe(null);
       }
     });
 
@@ -263,6 +289,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session],
   );
 
+  const creerMonGroupe = useCallback<ContexteAuth["creerMonGroupe"]>(
+    async (nom) => {
+      if (!supabase || !session?.user) return { erreur: "Connexion requise." };
+      if (!nom.trim() || nom.trim().length < 2) {
+        return { erreur: "Le nom du groupe doit contenir au moins 2 caractères." };
+      }
+      const { data, error } = await supabase.rpc("creer_groupe", { p_nom: nom.trim() });
+      if (error) return { erreur: traduireErreur(error.message) };
+      const g = data as { id: string; nom: string; code_invitation: string; createur_id: string };
+      setMonGroupe({ id: g.id, nom: g.nom, codeInvitation: g.code_invitation, createurId: g.createur_id });
+      return {};
+    },
+    [session],
+  );
+
+  const rejoindreGroupe = useCallback<ContexteAuth["rejoindreGroupe"]>(
+    async (code) => {
+      if (!supabase || !session?.user) return { erreur: "Connexion requise." };
+      if (!code.trim()) return { erreur: "Entre le code d'invitation que tu as reçu." };
+      const { data, error } = await supabase.rpc("rejoindre_groupe_par_code", { p_code: code.trim() });
+      if (error) return { erreur: traduireErreur(error.message) };
+      const g = data as { id: string; nom: string; code_invitation: string; createur_id: string };
+      setMonGroupe({ id: g.id, nom: g.nom, codeInvitation: g.code_invitation, createurId: g.createur_id });
+      return {};
+    },
+    [session],
+  );
+
+  const quitterGroupe = useCallback(async () => {
+    if (!supabase || !session?.user || !monGroupe) return;
+    await supabase
+      .from("groupe_membres")
+      .delete()
+      .eq("groupe_id", monGroupe.id)
+      .eq("utilisateur_id", session.user.id);
+    setMonGroupe(null);
+  }, [session, monGroupe]);
+
+  const ajouterMembreGroupe = useCallback<ContexteAuth["ajouterMembreGroupe"]>(
+    async (profilId) => {
+      if (!supabase || !monGroupe) return { erreur: "Crée ou rejoins d'abord un groupe." };
+      const { error } = await supabase
+        .from("groupe_membres")
+        .insert({ groupe_id: monGroupe.id, utilisateur_id: profilId, role: "membre" });
+      if (error) return { erreur: traduireErreur(error.message) };
+      return {};
+    },
+    [monGroupe],
+  );
+
   const supprimerProfil = useCallback<ContexteAuth["supprimerProfil"]>(async () => {
     if (!supabase || !session?.user) return { erreur: "Connexion requise." };
     const { error: errMembre } = await supabase
@@ -288,6 +364,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         deconnexion,
         majProfil,
         changerPhoto,
+        monGroupe,
+        creerMonGroupe,
+        rejoindreGroupe,
+        quitterGroupe,
+        ajouterMembreGroupe,
         supprimerProfil,
       }}
     >

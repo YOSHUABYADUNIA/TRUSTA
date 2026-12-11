@@ -46,7 +46,8 @@ export default function ConnexionPage() {
       setMessage(resultat.message);
       return;
     }
-    router.push("/");
+    // Après une inscription : on emmène créer ou rejoindre son groupe Trusta.
+    router.push(onglet === "inscription" ? "/groupe" : "/");
     router.refresh();
   };
 

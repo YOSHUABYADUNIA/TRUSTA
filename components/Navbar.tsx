@@ -9,6 +9,7 @@ const liens = [
   { href: "/", libelle: "Accueil" },
   { href: "/projets", libelle: "Projets & Actions" },
   { href: "/messages", libelle: "Messages" },
+  { href: "/groupe", libelle: "Mon Trusta" },
   { href: "/communaute", libelle: "Communauté" },
   { href: "/profil", libelle: "Profil" },
 ];
