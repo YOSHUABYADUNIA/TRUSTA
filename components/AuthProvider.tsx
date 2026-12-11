@@ -65,13 +65,22 @@ async function chargerOuCreerProfil(
       }
     : await creerProfil(utilisateur);
 
-  const { data: membre } = await supabase!
+  let { data: membre } = await supabase!
     .from("membres")
     .select("role")
     .eq("nom", profil.nom)
     .maybeSingle();
 
-  return { profil, role: (membre?.role as Membre["role"] | undefined) ?? null };
+  // Connexion Google (ou compte sans ligne membre) : on inscrit
+  // automatiquement le membre pour qu'il apparaisse dans la Communauté.
+  if (!membre) {
+    await supabase!
+      .from("membres")
+      .insert({ nom: profil.nom, role: "membre" });
+    membre = { role: "membre" as Membre["role"] };
+  }
+
+  return { profil, role: membre.role };
 }
 
 async function creerProfil(utilisateur: User): Promise<Profil> {
@@ -210,6 +219,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       bio: nouveauProfil.bio.trim() || null,
     });
     if (error) return { erreur: error.message };
+    // Renommage : on met à jour la ligne membre liée pour ne pas perdre le rôle.
+    if (profil.nom && profil.nom !== nouveauProfil.nom.trim()) {
+      await supabase
+        .from("membres")
+        .update({ nom: nouveauProfil.nom.trim() })
+        .eq("nom", profil.nom);
+    }
     setProfil(nouveauProfil);
     const { data: membre } = await supabase
       .from("membres")
@@ -218,7 +234,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .maybeSingle();
     setMonRole((membre?.role as Membre["role"] | undefined) ?? null);
     return {};
-  }, [session]);
+  }, [session, profil.nom]);
 
   const supprimerProfil = useCallback<ContexteAuth["supprimerProfil"]>(async () => {
     if (!supabase || !session?.user) return { erreur: "Connexion requise." };
