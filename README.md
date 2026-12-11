@@ -30,7 +30,11 @@ pour faire des projets. Une information se transforme directement en action ou e
    cotisations, partager les tours de part et définir les règles à suivre.
 4. **Messages** (`/messages`) — échanger des messages privés entre membres connectés
    (badge de messages non lus, conversation par membre).
-5. **Profil** (`/profil`) — compléter, modifier ou supprimer son profil, avec photo
+5. **Mon Trusta** (`/groupe`) — après la création du compte, deux propositions :
+   **créer son groupe** (devenir admin, ajouter des membres, partager le code) ou
+   **rejoindre le groupe qui vous a invité** via un **code d'invitation**. Les posts
+   et projets ne sont visibles que par les membres du groupe (RLS).
+6. **Profil** (`/profil`) — compléter, modifier ou supprimer son profil, avec photo
    de profil (upload vers Supabase Storage ou URL d'image).
 
 ## Démarrage
@@ -73,6 +77,10 @@ Les migrations SQL se trouvent dans `supabase/migrations/` :
 - `0006_messages_avatars.sql` — table `messages` (messagerie privée entre membres,
   RLS : chacun ne voit que ses propres messages), colonne `photo_url` sur `profils`
   et bucket Storage public `avatars` (un dossier par utilisateur).
+- `0007_groupes_trusta.sql` — groupes "Mon Trusta" : tables `groupes` et
+  `groupe_membres` (admin/membre), fonctions `creer_groupe` et
+  `rejoindre_groupe_par_code` (security definer), code d'invitation à 6 caractères,
+  colonne `groupe_id` sur posts/projets avec lecture restreinte aux membres du groupe.
 
 ### Application du schéma
 

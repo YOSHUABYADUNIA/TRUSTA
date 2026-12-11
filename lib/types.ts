@@ -14,6 +14,7 @@ export interface Post {
   statut: StatutPost;
   reactions: number;
   convertiEnProjet?: string;
+  groupeId?: string | null;
 }
 
 export interface Besoin {
@@ -33,6 +34,21 @@ export interface Projet {
   statut: "en_cours" | "termine";
   roles: { id: string; nom: string; occupePar?: string }[];
   besoins: Besoin[];
+  groupeId?: string | null;
+}
+
+export interface Groupe {
+  id: string;
+  nom: string;
+  codeInvitation: string;
+  createurId: string;
+}
+
+export interface MembreGroupe {
+  utilisateurId: string;
+  nom: string;
+  photoUrl: string;
+  role: "admin" | "membre";
 }
 
 export interface Membre {

@@ -46,6 +46,7 @@ interface PostRow {
   reactions: number;
   converti_en_projet: string | null;
   created_at: string;
+  groupe_id: string | null;
 }
 
 interface ProjetRow {
@@ -55,6 +56,7 @@ interface ProjetRow {
   auteur: string;
   statut: Projet["statut"];
   created_at: string;
+  groupe_id: string | null;
 }
 
 interface RoleRow {
@@ -158,6 +160,7 @@ async function chargerDepuisSupabase(): Promise<EtatTrusta> {
       reactions: p.reactions,
       convertiEnProjet: p.converti_en_projet ?? undefined,
       date: p.created_at.slice(0, 10),
+      groupeId: p.groupe_id,
     })),
     projets: projetsData.map((pr) => ({
       id: pr.id,
@@ -166,6 +169,7 @@ async function chargerDepuisSupabase(): Promise<EtatTrusta> {
       auteur: pr.auteur,
       statut: pr.statut,
       date: pr.created_at.slice(0, 10),
+      groupeId: pr.groupe_id,
       roles: rolesData
         .filter((r) => r.projet_id === pr.id)
         .map((r) => ({ id: r.id, nom: r.nom, occupePar: r.occupe_par ?? undefined })),
@@ -230,7 +234,7 @@ interface ContexteTrusta extends EtatTrusta {
 const Ctx = createContext<ContexteTrusta | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const { utilisateur } = useAuth();
+  const { utilisateur, monGroupe } = useAuth();
   const [etat, setEtat] = useState<EtatTrusta>(supabase ? etatVide : etatInitial);
   const [pret, setPret] = useState(false);
 
@@ -251,7 +255,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       annule = true;
     };
-  }, []);
+  }, [monGroupe?.id]);
 
   useEffect(() => {
     if (!pret || supabase) return;
@@ -261,7 +265,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const ajouterPost = useCallback<ContexteTrusta["ajouterPost"]>(
     (post) => {
       if (supabase && !utilisateur) return;
-      const nouveau: Post = { ...post, id: nouvelId(), date: aujourd(), statut: "ouvert", reactions: 0 };
+      const nouveau: Post = {
+        ...post,
+        id: nouvelId(),
+        date: aujourd(),
+        statut: "ouvert",
+        reactions: 0,
+        groupeId: monGroupe?.id ?? null,
+      };
       setEtat((e) => ({ ...e, posts: [nouveau, ...e.posts] }));
       if (!supabase) return;
       supabase
@@ -273,10 +284,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           titre: post.titre,
           contenu: post.contenu,
           user_id: utilisateur!.id,
+          groupe_id: monGroupe?.id ?? null,
         })
         .then(({ error }) => journaliserErreur("ajouterPost", error));
     },
-    [utilisateur],
+    [utilisateur, monGroupe],
   );
 
   const resoudrePost = useCallback<ContexteTrusta["resoudrePost"]>(
@@ -336,6 +348,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         statut: "en_cours",
         roles: [{ id: roleId, nom: "Coordinateur", occupePar: post.auteur }],
         besoins: [],
+        groupeId: monGroupe?.id ?? null,
       };
       setEtat((e) => ({
         ...e,
@@ -354,6 +367,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             description: post.contenu,
             auteur: post.auteur,
             user_id: utilisateur!.id,
+            groupe_id: monGroupe?.id ?? null,
           });
         journaliserErreur("transformerEnProjet·projet", errProjet);
         const { error: errRole } = await supabase!
@@ -367,7 +381,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         journaliserErreur("transformerEnProjet·post", errPost);
       })();
     },
-    [utilisateur],
+    [utilisateur, monGroupe],
   );
 
   const ajouterProjet = useCallback<ContexteTrusta["ajouterProjet"]>(
@@ -382,15 +396,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         statut: "en_cours",
         roles: [],
         besoins: [],
+        groupeId: monGroupe?.id ?? null,
       };
       setEtat((e) => ({ ...e, projets: [projet, ...e.projets] }));
       if (!supabase) return;
       supabase
         .from("projets")
-        .insert({ id: projet.id, titre, description, auteur, user_id: utilisateur!.id })
+        .insert({
+          id: projet.id,
+          titre,
+          description,
+          auteur,
+          user_id: utilisateur!.id,
+          groupe_id: monGroupe?.id ?? null,
+        })
         .then(({ error }) => journaliserErreur("ajouterProjet", error));
     },
-    [utilisateur],
+    [utilisateur, monGroupe],
   );
 
   const ajouterRole = useCallback<ContexteTrusta["ajouterRole"]>(
