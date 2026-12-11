@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
@@ -96,6 +96,80 @@ function FormulaireProfil({ profilInitial, email }: { profilInitial: Profil; ema
   );
 }
 
+function CartePhoto() {
+  const { profil, changerPhoto } = useAuth();
+  const inputFichier = useRef<HTMLInputElement>(null);
+  const [urlManuelle, setUrlManuelle] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+
+  const appliquer = async (fichier: File | null, url?: string) => {
+    setEnCours(true);
+    setErreur("");
+    setConfirmation("");
+    const resultat = await changerPhoto(fichier, url);
+    setEnCours(false);
+    if (resultat.erreur) setErreur(resultat.erreur);
+    else {
+      setConfirmation("Photo mise à jour !");
+      setUrlManuelle("");
+      if (inputFichier.current) inputFichier.current.value = "";
+    }
+  };
+
+  return (
+    <div className="carte space-y-3">
+      <h3 className="font-bold text-[#0b3d2e]">Photo de profil</h3>
+      <div className="flex items-center gap-4">
+        {profil.photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={profil.photoUrl}
+            alt="Ma photo de profil"
+            className="w-20 h-20 rounded-full object-cover border-2 border-[#d4af37]"
+          />
+        ) : (
+          <span className="grid place-items-center w-20 h-20 rounded-full bg-[#0b3d2e] text-[#d4af37] text-2xl font-black">
+            {profil.nom ? profil.nom.trim().charAt(0).toUpperCase() : "?"}
+          </span>
+        )}
+        <div className="space-y-2 flex-1">
+          <input
+            ref={inputFichier}
+            type="file"
+            accept="image/*"
+            className="champ text-sm"
+            onChange={(e) => {
+              const f = e.target.files?.[0] ?? null;
+              if (f) appliquer(f);
+            }}
+          />
+          <div className="flex gap-2">
+            <input
+              className="champ flex-1 text-sm"
+              value={urlManuelle}
+              onChange={(e) => setUrlManuelle(e.target.value)}
+              placeholder="Ou colle une URL d'image…"
+            />
+            <button
+              type="button"
+              className="btn-contour text-sm"
+              disabled={enCours || !urlManuelle.trim()}
+              onClick={() => appliquer(null, urlManuelle)}
+            >
+              Utiliser
+            </button>
+          </div>
+        </div>
+      </div>
+      {enCours && <p className="text-sm text-[#1c2b25]/60">Envoi en cours…</p>}
+      {confirmation && <p className="text-sm font-semibold text-emerald-700">{confirmation}</p>}
+      {erreur && <p className="text-sm font-semibold text-red-700">{erreur}</p>}
+    </div>
+  );
+}
+
 export default function ProfilPage() {
   const { utilisateur, profil, pret } = useAuth();
   const { posts, projets } = useTrusta();
@@ -116,7 +190,9 @@ export default function ProfilPage() {
     );
   }
 
-  const complet = Object.values(profil).some((v) => v.trim() !== "");
+  const complet = [profil.nom, profil.quartier, profil.telephone, profil.competences, profil.bio].some(
+    (v) => (v ?? "").trim() !== "",
+  );
   const mesPosts = profil.nom ? posts.filter((p) => p.auteur === profil.nom).length : 0;
   const mesProjets = profil.nom ? projets.filter((p) => p.auteur === profil.nom).length : 0;
 
@@ -133,9 +209,18 @@ export default function ProfilPage() {
 
       <section className="grid md:grid-cols-3 gap-4">
         <div className="carte text-center">
-          <div className="mx-auto grid place-items-center w-16 h-16 rounded-full bg-[#0b3d2e] text-[#d4af37] text-2xl font-black">
-            {profil.nom ? profil.nom.trim().charAt(0).toUpperCase() : "?"}
-          </div>
+          {profil.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={profil.photoUrl}
+              alt=""
+              className="mx-auto w-16 h-16 rounded-full object-cover border-2 border-[#d4af37]"
+            />
+          ) : (
+            <div className="mx-auto grid place-items-center w-16 h-16 rounded-full bg-[#0b3d2e] text-[#d4af37] text-2xl font-black">
+              {profil.nom ? profil.nom.trim().charAt(0).toUpperCase() : "?"}
+            </div>
+          )}
           <p className="mt-3 font-bold text-[#0b3d2e]">{profil.nom || "Profil non complété"}</p>
           <p className="text-xs text-[#1c2b25]/60">{profil.quartier || "Quartier non renseigné"}</p>
           <p className="text-xs text-[#1c2b25]/50 mt-1">{utilisateur.email}</p>
@@ -148,6 +233,11 @@ export default function ProfilPage() {
           <p className="text-xs uppercase tracking-wide text-[#1c2b25]/60">Projets lancés</p>
           <p className="text-3xl font-black text-[#0b3d2e]">{mesProjets}</p>
         </div>
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Ma photo</h2>
+        <CartePhoto />
       </section>
 
       <section>

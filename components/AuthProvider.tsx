@@ -14,7 +14,7 @@ import type { Membre, Profil } from "@/lib/types";
 
 const supabase = creerClientSupabase();
 
-const profilVide: Profil = { nom: "", quartier: "", telephone: "", competences: "", bio: "" };
+const profilVide: Profil = { nom: "", quartier: "", telephone: "", competences: "", bio: "", photoUrl: "" };
 
 export interface ResultatAuth {
   erreur?: string;
@@ -28,9 +28,9 @@ interface ContexteAuth {
   monRole: Membre["role"] | null;
   inscription: (email: string, motDePasse: string, nom: string) => Promise<ResultatAuth>;
   connexion: (email: string, motDePasse: string) => Promise<ResultatAuth>;
-  connexionGoogle: () => Promise<ResultatAuth>;
   deconnexion: () => Promise<void>;
   majProfil: (profil: Profil) => Promise<ResultatAuth>;
+  changerPhoto: (fichier: File | null, urlManuelle?: string) => Promise<ResultatAuth>;
   supprimerProfil: () => Promise<ResultatAuth>;
 }
 
@@ -51,7 +51,7 @@ async function chargerOuCreerProfil(
 ): Promise<{ profil: Profil; role: Membre["role"] | null }> {
   const { data } = await supabase!
     .from("profils")
-    .select("nom, quartier, telephone, competences, bio")
+    .select("nom, quartier, telephone, competences, bio, photo_url")
     .eq("id", utilisateur.id)
     .maybeSingle();
 
@@ -62,6 +62,7 @@ async function chargerOuCreerProfil(
         telephone: data.telephone ?? "",
         competences: data.competences ?? "",
         bio: data.bio ?? "",
+        photoUrl: data.photo_url ?? "",
       }
     : await creerProfil(utilisateur);
 
@@ -71,8 +72,8 @@ async function chargerOuCreerProfil(
     .eq("nom", profil.nom)
     .maybeSingle();
 
-  // Connexion Google (ou compte sans ligne membre) : on inscrit
-  // automatiquement le membre pour qu'il apparaisse dans la Communauté.
+  // Compte sans ligne membre (ex. créée avant un échec d'inscription) : on
+  // inscrit automatiquement le membre pour qu'il apparaisse dans la Communauté.
   if (!membre) {
     await supabase!
       .from("membres")
@@ -193,16 +194,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {};
   }, []);
 
-  const connexionGoogle = useCallback<ContexteAuth["connexionGoogle"]>(async () => {
-    if (!supabase) return { erreur: "Supabase n'est pas configuré." };
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/connexion` },
-    });
-    if (error) return { erreur: traduireErreur(error.message) };
-    return {};
-  }, []);
-
   const deconnexion = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -217,6 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       telephone: nouveauProfil.telephone.trim() || null,
       competences: nouveauProfil.competences.trim() || null,
       bio: nouveauProfil.bio.trim() || null,
+      photo_url: nouveauProfil.photoUrl?.trim() || null,
     });
     if (error) return { erreur: error.message };
     // Renommage : on met à jour la ligne membre liée pour ne pas perdre le rôle.
@@ -235,6 +227,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMonRole((membre?.role as Membre["role"] | undefined) ?? null);
     return {};
   }, [session, profil.nom]);
+
+  const changerPhoto = useCallback<ContexteAuth["changerPhoto"]>(
+    async (fichier, urlManuelle) => {
+      if (!supabase || !session?.user) return { erreur: "Connexion requise." };
+
+      let url = urlManuelle?.trim() ?? "";
+
+      if (fichier) {
+        const extension = fichier.name.split(".").pop()?.toLowerCase() || "jpg";
+        const chemin = `${session.user.id}/avatar.${extension}`;
+        const { error: errEnvoi } = await supabase.storage
+          .from("avatars")
+          .upload(chemin, fichier, { upsert: true, cacheControl: "3600" });
+        if (errEnvoi) {
+          return {
+            erreur:
+              'Envoi impossible. Vérifie que le bucket "avatars" existe (migration 0006). Tu peux aussi coller une URL d\'image.',
+          };
+        }
+        const { data: publique } = supabase.storage.from("avatars").getPublicUrl(chemin);
+        url = publique.publicUrl;
+      }
+
+      if (!url) return { erreur: "Choisis une photo ou colle une URL d'image." };
+
+      const { error } = await supabase
+        .from("profils")
+        .update({ photo_url: url })
+        .eq("id", session.user.id);
+      if (error) return { erreur: error.message };
+      setProfil((precedent) => ({ ...precedent, photoUrl: url }));
+      return {};
+    },
+    [session],
+  );
 
   const supprimerProfil = useCallback<ContexteAuth["supprimerProfil"]>(async () => {
     if (!supabase || !session?.user) return { erreur: "Connexion requise." };
@@ -258,9 +285,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         monRole,
         inscription,
         connexion,
-        connexionGoogle,
         deconnexion,
         majProfil,
+        changerPhoto,
         supprimerProfil,
       }}
     >

@@ -71,4 +71,16 @@ export interface Profil {
   telephone: string;
   competences: string;
   bio: string;
+  photoUrl?: string;
+}
+
+export interface Message {
+  id: string;
+  expediteurId: string;
+  destinataireId: string;
+  contenu: string;
+  lu: boolean;
+  date: string;
+  expediteurNom?: string;
+  destinataireNom?: string;
 }
