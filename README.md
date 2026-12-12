@@ -78,9 +78,43 @@ NEXT_PUBLIC_SUPABASE_URL=https://<référence>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé-anon>
 ```
 
-> Sécurité : les politiques RLS livrées sont ouvertes (réseau de confiance, sans authentification
-> activée). Après avoir activé Supabase Auth, restreindre les policies d'écriture aux rôles
-> `moderateur` / `tresorier` définis dans `public.membres`.
+> Sécurité : appliquer impérativement la migration `0003_securite_identite_roles.sql` (voir
+> ci-dessous). Les politiques ouvertes de `0001` y sont remplacées par des politiques
+> du moindre privilège (une règle par opération SELECT / INSERT / UPDATE / DELETE).
+
+## Authentification et rôles (migration 0003)
+
+`0003_securite_identite_roles.sql` sécurise l'identité et les rôles :
+
+- Identité = `auth.uid()` (Supabase Auth), jamais un nom ni un e-mail :
+  `membres.user_id`, `posts.auteur_id`, `projets.auteur_id`.
+- Rôles : `membre`, `moderateur`, `tresorier`, `administrateur` — lus en base
+  via des fonctions SQL `SECURITY DEFINER` (`est_moderateur()`, `est_tresorier()`,
+  `est_administrateur()`). L'attribution des rôles privilégiés n'est jamais
+  possible depuis le navigateur.
+- Création automatique du profil + adhésion « membre » à l'inscription
+  (trigger `handle_new_user`).
+- Finances (cotisations, tours de part) : écriture réservée au trésorier et à
+  l'administrateur ; lecture publique pour la transparence.
+- Réactions atomiques via la fonction SQL `reagir_post()`.
+
+### Application
+
+1. **Sauvegarde** préalable (Dashboard → Database → Backups).
+2. Exécuter le contenu de `0003_securite_identite_roles.sql` dans le **SQL Editor**.
+3. Activer **Authentication → Sign In / Up → Email** (magic link ou mot de passe).
+4. Ajouter `<https://ton-domaine>/auth/callback` dans **Authentication → URL Configuration →
+   Redirect URLs**.
+5. Créer ton compte via `/inscription`, puis te promouvoir administrateur (opération
+   administrative côté serveur uniquement) :
+
+   ```sql
+   update public.membres set role = 'administrateur' where user_id = '<ton-user-id-auth>';
+   ```
+
+> Ne jamais exposer `SUPABASE_SERVICE_ROLE_KEY` côté client. Seules
+> `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` (publiques par
+> conception) sont utilisées ; la sécurité repose sur les politiques RLS.
 
 ## Déploiement Vercel
 
