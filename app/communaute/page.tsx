@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
+import { useAuth } from "@/components/AuthProvider";
+import Link from "next/link";
 import type { Membre } from "@/lib/types";
 
 const libellesRole: Record<Membre["role"], string> = {
@@ -12,9 +14,16 @@ const libellesRole: Record<Membre["role"], string> = {
   administrateur: "Administrateur",
 };
 
-function NotePermission({ texte }: { texte: string }) {
+function BandeauRole({ texte, connecte }: { texte: string; connecte: boolean }) {
   return (
-    <p className="text-xs font-semibold text-[#1c2b25]/60 mt-2">🔒 {texte}</p>
+    <div className="carte !py-3 bg-[#f1e9d6] text-sm text-[#1c2b25]/80">
+      {texte}{" "}
+      {!connecte && (
+        <Link href="/connexion" className="font-semibold text-[#0b3d2e] underline decoration-[#d4af37]">
+          Se connecter
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -33,6 +42,10 @@ export default function CommunautePage() {
     ajouterRegle,
     supprimerRegle,
   } = useTrusta();
+  const { utilisateur, monRole } = useAuth();
+
+  const estModerateur = monRole === "moderateur";
+  const gereFinances = monRole === "tresorier" || estModerateur;
 
   const { permissions, modeAuth } = useAuth();
 
@@ -95,13 +108,15 @@ export default function CommunautePage() {
                   <td className="px-4 py-3">{m.quartier || "—"}</td>
                   <td className="px-4 py-3">{m.depuis}</td>
                   <td className="px-4 py-3 text-right">
-                    {permissions.moderer && (
+                    {estModerateur ? (
                       <button
                         className="text-red-700 hover:underline text-xs font-semibold"
                         onClick={() => supprimerMembre(m.id)}
                       >
                         Supprimer
                       </button>
+                    ) : (
+                      <span className="text-xs text-[#1c2b25]/40">Réservé au modérateur</span>
                     )}
                   </td>
                 </tr>
@@ -115,7 +130,7 @@ export default function CommunautePage() {
           className="carte mt-4 grid sm:grid-cols-5 gap-3 items-end"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!nom.trim()) return;
+            if (!nom.trim() || !utilisateur) return;
             ajouterMembre({ nom: nom.trim(), role, quartier: quartier.trim() || undefined, telephone: telephone.trim() || undefined });
             setNom("");
             setQuartier("");
@@ -158,6 +173,9 @@ export default function CommunautePage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Cotisations</h2>
+        {!gereFinances && (
+          <BandeauRole texte="La gestion des cotisations est réservée au trésorier et au modérateur." connecte={!!utilisateur} />
+        )}
         <div className="carte overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-[#f1e9d6] text-left">
@@ -199,7 +217,7 @@ export default function CommunautePage() {
           onSubmit={(e) => {
             e.preventDefault();
             const montant = Number(cotMontant);
-            if (!cotMembre.trim() || !montant || !cotPeriode.trim()) return;
+            if (!gereFinances || !cotMembre.trim() || !montant || !cotPeriode.trim()) return;
             ajouterCotisation({ membre: cotMembre.trim(), montant, periode: cotPeriode.trim(), payee: false });
             setCotMembre("");
             setCotMontant("");
@@ -222,7 +240,7 @@ export default function CommunautePage() {
             <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Période</label>
             <input className="champ" value={cotPeriode} onChange={(e) => setCotPeriode(e.target.value)} placeholder="Janvier 2027" />
           </div>
-          <button type="submit" className="btn-or">Ajouter la cotisation</button>
+          <button type="submit" className="btn-or" disabled={!gereFinances}>Ajouter la cotisation</button>
         </form>
         ) : (
           <NotePermission texte="Les cotisations sont réservées au trésorier et aux administrateurs." />
@@ -231,6 +249,9 @@ export default function CommunautePage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Tours de part</h2>
+        {!gereFinances && (
+          <BandeauRole texte="La gestion des tours de part est réservée au trésorier et au modérateur." connecte={!!utilisateur} />
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           {tours
             .slice()
@@ -263,7 +284,7 @@ export default function CommunautePage() {
           onSubmit={(e) => {
             e.preventDefault();
             const montant = Number(tourMontant);
-            if (!tourBeneficiaire.trim() || !montant || !tourDate) return;
+            if (!gereFinances || !tourBeneficiaire.trim() || !montant || !tourDate) return;
             ajouterTour({ beneficiaire: tourBeneficiaire.trim(), montant, date: tourDate, statut: "a_venir" });
             setTourBeneficiaire("");
             setTourMontant("");
@@ -287,7 +308,7 @@ export default function CommunautePage() {
             <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Date</label>
             <input className="champ" type="date" value={tourDate} onChange={(e) => setTourDate(e.target.value)} />
           </div>
-          <button type="submit" className="btn-or">Ajouter le tour</button>
+          <button type="submit" className="btn-or" disabled={!gereFinances}>Ajouter le tour</button>
         </form>
         ) : (
           <NotePermission texte="Les tours de part sont réservés au trésorier et aux administrateurs." />
@@ -296,11 +317,14 @@ export default function CommunautePage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Règles de la communauté</h2>
+        {!estModerateur && (
+          <BandeauRole texte="Les règles de la communauté sont fixées par le modérateur." connecte={!!utilisateur} />
+        )}
         <ul className="space-y-2">
           {regles.map((r) => (
             <li key={r.id} className="carte flex items-start justify-between gap-3 !py-3">
               <p className="text-sm"><span className="mr-2 text-[#d4af37]">◆</span>{r.texte}</p>
-              {permissions.moderer && (
+              {estModerateur && (
                 <button className="text-red-700 hover:underline text-xs font-semibold shrink-0" onClick={() => supprimerRegle(r.id)}>
                   Supprimer
                 </button>
@@ -313,7 +337,7 @@ export default function CommunautePage() {
           className="carte mt-4 flex flex-wrap gap-3 items-end"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!nouvelleRegle.trim()) return;
+            if (!estModerateur || !nouvelleRegle.trim()) return;
             ajouterRegle(nouvelleRegle.trim());
             setNouvelleRegle("");
           }}
@@ -322,7 +346,7 @@ export default function CommunautePage() {
             <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Nouvelle règle</label>
             <input className="champ" value={nouvelleRegle} onChange={(e) => setNouvelleRegle(e.target.value)} placeholder="Ex : Toute cotisation est déclarée devant tous." />
           </div>
-          <button type="submit" className="btn-or">Ajouter la règle</button>
+          <button type="submit" className="btn-or" disabled={!estModerateur}>Ajouter la règle</button>
         </form>
         ) : (
           <NotePermission texte="La gestion des règles est réservée aux modérateurs." />

@@ -4,6 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
+import { useAuth } from "@/components/AuthProvider";
+import Link from "next/link";
 import type { Projet, TypeBesoin } from "@/lib/types";
 
 const libellesType: Record<TypeBesoin, string> = {

@@ -17,7 +17,6 @@ import type {
   Intention,
   Membre,
   Post,
-  Profil,
   Projet,
   StatutPost,
   TourDePart,
@@ -25,9 +24,6 @@ import type {
 } from "@/lib/types";
 
 const CLE_STORAGE = "trusta-etat-v1";
-const CLE_PROFIL = "trusta-profil-v1";
-
-const profilVide: Profil = { nom: "", quartier: "", telephone: "", competences: "", bio: "" };
 
 const etatVide: EtatTrusta = {
   posts: [],
@@ -36,7 +32,6 @@ const etatVide: EtatTrusta = {
   cotisations: [],
   tours: [],
   regles: [],
-  profil: profilVide,
 };
 
 interface PostRow {
@@ -50,6 +45,7 @@ interface PostRow {
   reactions: number;
   converti_en_projet: string | null;
   created_at: string;
+  groupe_id: string | null;
 }
 
 interface ProjetRow {
@@ -60,6 +56,7 @@ interface ProjetRow {
   auteur_id: string | null;
   statut: Projet["statut"];
   created_at: string;
+  groupe_id: string | null;
 }
 
 interface RoleRow {
@@ -189,6 +186,7 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
       reactions: p.reactions,
       convertiEnProjet: p.converti_en_projet ?? undefined,
       date: p.created_at.slice(0, 10),
+      groupeId: p.groupe_id,
     })),
     projets: projetsData.map((pr) => ({
       id: pr.id,
@@ -198,6 +196,7 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
       auteurId: pr.auteur_id ?? undefined,
       statut: pr.statut,
       date: pr.created_at.slice(0, 10),
+      groupeId: pr.groupe_id,
       roles: rolesData
         .filter((r) => r.projet_id === pr.id)
         .map((r) => ({ id: r.id, nom: r.nom, occupePar: r.occupe_par ?? undefined })),
@@ -263,8 +262,6 @@ interface ContexteTrusta extends EtatTrusta {
   verserTour: (id: string) => void;
   ajouterRegle: (texte: string) => void;
   supprimerRegle: (id: string) => void;
-  majProfil: (profil: Profil) => void;
-  supprimerProfil: () => void;
 }
 
 const Ctx = createContext<ContexteTrusta | null>(null);
@@ -931,8 +928,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         verserTour,
         ajouterRegle,
         supprimerRegle,
-        majProfil,
-        supprimerProfil,
       }}
     >
       {children}
