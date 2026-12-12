@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
 import { useAuth } from "@/components/AuthProvider";
 import Link from "next/link";
@@ -14,6 +16,9 @@ const libellesType: Record<TypeBesoin, string> = {
 
 function CarteProjet({ projet }: { projet: Projet }) {
   const { ajouterRole, occuperRole, ajouterBesoin, prendreBesoin, terminerProjet, membres } = useTrusta();
+  const { utilisateur, permissions, modeAuth } = useAuth();
+  const peutGererProjet =
+    !modeAuth || permissions.moderer || Boolean(projet.auteurId && utilisateur && projet.auteurId === utilisateur.id);
   const [nouveauRole, setNouveauRole] = useState("");
   const [typeBesoin, setTypeBesoin] = useState<TypeBesoin>("materiel");
   const [libelleBesoin, setLibelleBesoin] = useState("");
@@ -58,18 +63,22 @@ function CarteProjet({ projet }: { projet: Projet }) {
           ))}
           {projet.roles.length === 0 && <li className="text-sm text-[#1c2b25]/60">Aucun rôle défini.</li>}
         </ul>
-        <form
-          className="flex gap-2 mt-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!nouveauRole.trim()) return;
-            ajouterRole(projet.id, nouveauRole.trim());
-            setNouveauRole("");
-          }}
-        >
-          <input className="champ" value={nouveauRole} onChange={(e) => setNouveauRole(e.target.value)} placeholder="Nouveau rôle (ex : Logistique)" />
-          <button type="submit" className="btn-vert !px-3">Ajouter</button>
-        </form>
+        {permissions.publier ? (
+          <form
+            className="flex gap-2 mt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!nouveauRole.trim()) return;
+              ajouterRole(projet.id, nouveauRole.trim());
+              setNouveauRole("");
+            }}
+          >
+            <input className="champ" value={nouveauRole} onChange={(e) => setNouveauRole(e.target.value)} placeholder="Nouveau rôle (ex : Logistique)" />
+            <button type="submit" className="btn-vert !px-3">Ajouter</button>
+          </form>
+        ) : (
+          <p className="text-xs font-semibold text-[#1c2b25]/60 mt-2">🔒 Connecte-toi pour ajouter un rôle.</p>
+        )}
       </div>
 
       <div className="mt-5">
@@ -86,15 +95,16 @@ function CarteProjet({ projet }: { projet: Projet }) {
               </span>
               {b.prisPar ? (
                 <span className="badge bg-emerald-100 text-emerald-800 border border-emerald-300">Pris par {b.prisPar}</span>
-              ) : (
+              ) : permissions.publier ? (
                 <button className="btn-contour !py-1 !px-2 text-xs" onClick={() => prendreBesoin(projet.id, b.id, "Bénévole")}>
                   Je prends en charge
                 </button>
-              )}
+              ) : null}
             </li>
           ))}
           {projet.besoins.length === 0 && <li className="text-sm text-[#1c2b25]/60">Aucun besoin listé.</li>}
         </ul>
+        {permissions.publier && (
         <form
           className="flex flex-wrap gap-2 mt-3"
           onSubmit={(e) => {
@@ -118,20 +128,23 @@ function CarteProjet({ projet }: { projet: Projet }) {
           <input className="champ !w-28" value={quantite} onChange={(e) => setQuantite(e.target.value)} placeholder="Qté" />
           <button type="submit" className="btn-vert !px-3">Ajouter</button>
         </form>
+        )}
       </div>
 
       <div className="mt-5 flex justify-end">
-        <button className="btn-contour" onClick={() => terminerProjet(projet.id)}>
-          {projet.statut === "en_cours" ? "Marquer le projet terminé" : "Réouvrir le projet"}
-        </button>
+        {peutGererProjet && (
+          <button className="btn-contour" onClick={() => terminerProjet(projet.id)}>
+            {projet.statut === "en_cours" ? "Marquer le projet terminé" : "Réouvrir le projet"}
+          </button>
+        )}
       </div>
     </article>
   );
 }
 
 export default function ProjetsPage() {
-  const { projets, ajouterProjet } = useTrusta();
-  const { profil, utilisateur } = useAuth();
+  const { projets, ajouterProjet, profil } = useTrusta();
+  const { utilisateur, modeAuth } = useAuth();
   const [titre, setTitre] = useState("");
   const [description, setDescription] = useState("");
 
@@ -157,12 +170,10 @@ export default function ProjetsPage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Créer un projet</h2>
-        {!utilisateur && (
-          <div className="carte mb-4 !bg-[#f1e9d6] flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-[#1c2b25]/80">
-              Connecte-toi pour lancer un projet et mobiliser des bénévoles.
-            </p>
-            <Link href="/connexion" className="btn-or !py-1.5">Se connecter / S&apos;inscrire</Link>
+        {!modeAuth || utilisateur ? null : (
+          <div className="carte mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#f1e9d6]">
+            <p className="text-sm text-[#1c2b25]/80">Connecte-toi pour lancer un projet commun.</p>
+            <Link href="/connexion" className="btn-vert !py-1.5 !text-sm">Se connecter</Link>
           </div>
         )}
         <form
@@ -183,7 +194,7 @@ export default function ProjetsPage() {
             <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Description</label>
             <textarea className="champ" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Objectif, étapes, résultat attendu pour la communauté..." />
           </div>
-          <button type="submit" className="btn-or">Lancer le projet</button>
+          <button type="submit" className="btn-or" disabled={modeAuth && !utilisateur}>Lancer le projet</button>
         </form>
       </section>
 

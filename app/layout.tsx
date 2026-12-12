@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
+import { BandeauMessages } from "@/components/BandeauMessages";
 import { StoreProvider } from "@/components/StoreProvider";
 import Navbar from "@/components/Navbar";
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AuthProvider>
           <StoreProvider>
             <Navbar />
+            <BandeauMessages />
             <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-8">{children}</main>
             <footer className="bg-[#062a1f] text-[#faf6ec]">
               <div className="max-w-6xl mx-auto px-4 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">

@@ -4,9 +4,13 @@ export type StatutPost = "ouvert" | "resolu";
 
 export type TypeBesoin = "materiel" | "tache" | "besoin";
 
+export type RoleMembre = "membre" | "moderateur" | "tresorier" | "administrateur";
+
 export interface Post {
   id: string;
   auteur: string;
+  /** UUID du compte Supabase Auth de l'auteur (identité réelle, jamais un nom). */
+  auteurId?: string;
   intention: Intention;
   titre: string;
   contenu: string;
@@ -30,6 +34,8 @@ export interface Projet {
   titre: string;
   description: string;
   auteur: string;
+  /** UUID du compte Supabase Auth de l'auteur. */
+  auteurId?: string;
   date: string;
   statut: "en_cours" | "termine";
   roles: { id: string; nom: string; occupePar?: string }[];
@@ -53,8 +59,10 @@ export interface MembreGroupe {
 
 export interface Membre {
   id: string;
+  /** UUID du compte Supabase Auth lié à ce membre (null pour les fiches historiques). */
+  userId?: string;
   nom: string;
-  role: "membre" | "moderateur" | "tresorier";
+  role: RoleMembre;
   quartier?: string;
   telephone?: string;
   depuis: string;

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/components/AuthProvider";
 import { intentions, useTrusta } from "@/components/StoreProvider";
 import { useAuth } from "@/components/AuthProvider";
 import type { Intention, Post } from "@/lib/types";
@@ -13,7 +14,12 @@ function BadgePost({ post }: { post: Post }) {
 
 function CartePost({ post }: { post: Post }) {
   const { resoudrePost, reagirPost, transformerEnProjet } = useTrusta();
+  const { utilisateur, permissions, modeAuth } = useAuth();
   const [message, setMessage] = useState("");
+  const peutModererCePost =
+    !modeAuth || permissions.moderer || Boolean(post.auteurId && utilisateur && post.auteurId === utilisateur.id);
+  const peutConvertir =
+    !modeAuth || permissions.moderer || Boolean(post.auteurId && utilisateur && post.auteurId === utilisateur.id);
 
   return (
     <article className="carte">
@@ -39,10 +45,12 @@ function CartePost({ post }: { post: Post }) {
         <button className="btn-contour !py-1.5" onClick={() => reagirPost(post.id)}>
           👍 Soutenir ({post.reactions})
         </button>
-        <button className="btn-vert !py-1.5" onClick={() => resoudrePost(post.id)}>
-          {post.statut === "ouvert" ? "Marquer résolu" : "Rouvrir"}
-        </button>
-        {post.intention === "idee" && !post.convertiEnProjet && (
+        {peutModererCePost && (
+          <button className="btn-vert !py-1.5" onClick={() => resoudrePost(post.id)}>
+            {post.statut === "ouvert" ? "Marquer résolu" : "Rouvrir"}
+          </button>
+        )}
+        {post.intention === "idee" && !post.convertiEnProjet && peutConvertir && (
           <button
             className="btn-or !py-1.5"
             onClick={() => {
@@ -65,8 +73,8 @@ function CartePost({ post }: { post: Post }) {
 }
 
 export default function AccueilPage() {
-  const { posts, ajouterPost } = useTrusta();
-  const { profil, utilisateur } = useAuth();
+  const { posts, ajouterPost, profil } = useTrusta();
+  const { utilisateur, modeAuth } = useAuth();
   const [filtre, setFiltre] = useState<Intention | "tous">("tous");
   const [intention, setIntention] = useState<Intention>("entraide");
   const [auteur, setAuteur] = useState("");
@@ -101,12 +109,15 @@ export default function AccueilPage() {
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Publier une information</h2>
-        {!utilisateur && (
-          <div className="carte mb-4 !bg-[#f1e9d6] flex flex-wrap items-center justify-between gap-3">
+        {!modeAuth || utilisateur ? null : (
+          <div className="carte mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#f1e9d6]">
             <p className="text-sm text-[#1c2b25]/80">
-              Connecte-toi pour publier, soutenir et faire évoluer les informations de la communauté.
+              Connecte-toi pour publier une information, soutenir et créer des projets.
             </p>
-            <Link href="/connexion" className="btn-or !py-1.5">Se connecter / S&apos;inscrire</Link>
+            <div className="flex gap-2">
+              <Link href="/connexion" className="btn-vert !py-1.5 !text-sm">Se connecter</Link>
+              <Link href="/inscription" className="btn-contour !py-1.5 !text-sm">Créer un compte</Link>
+            </div>
           </div>
         )}
         <form
@@ -120,10 +131,12 @@ export default function AccueilPage() {
           }}
         >
           <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Ton nom</label>
-              <input className="champ" value={auteur} onChange={(e) => setAuteur(e.target.value)} placeholder={profil.nom || "Ex : Awa D."} disabled={!!utilisateur} />
-            </div>
+            {modeAuth && utilisateur ? null : (
+              <div>
+                <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Ton nom</label>
+                <input className="champ" value={auteur} onChange={(e) => setAuteur(e.target.value)} placeholder={profil.nom || "Ex : Awa D."} />
+              </div>
+            )}
             <div>
               <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Intention</label>
               <select className="champ" value={intention} onChange={(e) => setIntention(e.target.value as Intention)}>
@@ -142,7 +155,7 @@ export default function AccueilPage() {
             <textarea className="champ" rows={3} value={contenu} onChange={(e) => setContenu(e.target.value)} placeholder="Explique ta demande, ton alerte ou ton idée..." />
           </div>
           <div className="flex items-center gap-3">
-            <button type="submit" className="btn-or">Publier</button>
+            <button type="submit" className="btn-or" disabled={modeAuth && !utilisateur}>Publier</button>
             {intention === "idee" && (
               <span className="text-xs text-[#1c2b25]/60">
                 Les autres membres soutiennent ton idée, puis le modérateur ou toi pouvez la basculer en projet commun.

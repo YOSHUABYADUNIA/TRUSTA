@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
 import { useAuth } from "@/components/AuthProvider";
 import Link from "next/link";
@@ -10,6 +11,7 @@ const libellesRole: Record<Membre["role"], string> = {
   membre: "Membre",
   moderateur: "Modérateur",
   tresorier: "Trésorier",
+  administrateur: "Administrateur",
 };
 
 function BandeauRole({ texte, connecte }: { texte: string; connecte: boolean }) {
@@ -44,6 +46,8 @@ export default function CommunautePage() {
 
   const estModerateur = monRole === "moderateur";
   const gereFinances = monRole === "tresorier" || estModerateur;
+
+  const { permissions, modeAuth } = useAuth();
 
   const [nom, setNom] = useState("");
   const [role, setRole] = useState<Membre["role"]>("membre");
@@ -121,6 +125,7 @@ export default function CommunautePage() {
           </table>
         </div>
 
+        {permissions.moderer ? (
         <form
           className="carte mt-4 grid sm:grid-cols-5 gap-3 items-end"
           onSubmit={(e) => {
@@ -139,10 +144,16 @@ export default function CommunautePage() {
           </div>
           <div>
             <label className="block text-sm font-semibold mb-1 text-[#0b3d2e]">Rôle</label>
-            <select className="champ" value={role} onChange={(e) => setRole(e.target.value as Membre["role"])}>
+            <select
+              className="champ"
+              value={role}
+              onChange={(e) => setRole(e.target.value as Membre["role"])}
+              disabled={modeAuth}
+              title={modeAuth ? "Les rôles privilégiés sont attribués uniquement par les administrateurs." : undefined}
+            >
               <option value="membre">Membre</option>
-              <option value="moderateur">Modérateur</option>
-              <option value="tresorier">Trésorier</option>
+              {!modeAuth && <option value="moderateur">Modérateur</option>}
+              {!modeAuth && <option value="tresorier">Trésorier</option>}
             </select>
           </div>
           <div>
@@ -155,6 +166,9 @@ export default function CommunautePage() {
           </div>
           <button type="submit" className="btn-or">Ajouter le membre</button>
         </form>
+        ) : (
+          <NotePermission texte="L'ajout et la suppression de membres sont réservés aux modérateurs." />
+        )}
       </section>
 
       <section>
@@ -185,9 +199,11 @@ export default function CommunautePage() {
                     </span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button className="text-[#0b3d2e] hover:underline text-xs font-semibold" onClick={() => basculerCotisation(c.id)}>
-                      {c.payee ? "Marquer impayée" : "Marquer payée"}
-                    </button>
+                    {permissions.gererFinances && (
+                      <button className="text-[#0b3d2e] hover:underline text-xs font-semibold" onClick={() => basculerCotisation(c.id)}>
+                        {c.payee ? "Marquer impayée" : "Marquer payée"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -195,6 +211,7 @@ export default function CommunautePage() {
           </table>
         </div>
 
+        {permissions.gererFinances ? (
         <form
           className="carte mt-4 grid sm:grid-cols-4 gap-3 items-end"
           onSubmit={(e) => {
@@ -225,6 +242,9 @@ export default function CommunautePage() {
           </div>
           <button type="submit" className="btn-or" disabled={!gereFinances}>Ajouter la cotisation</button>
         </form>
+        ) : (
+          <NotePermission texte="Les cotisations sont réservées au trésorier et aux administrateurs." />
+        )}
       </section>
 
       <section>
@@ -248,14 +268,17 @@ export default function CommunautePage() {
                   <span className={`badge ${t.statut === "verse" ? "bg-emerald-100 text-emerald-800 border border-emerald-300" : "bg-amber-100 text-amber-800 border border-amber-300"}`}>
                     {t.statut === "verse" ? "Versé" : "À venir"}
                   </span>
-                  <button className="btn-contour !py-1 !px-2 text-xs" onClick={() => verserTour(t.id)}>
-                    {t.statut === "verse" ? "Annuler" : "Marquer versé"}
-                  </button>
+                  {permissions.gererFinances && (
+                    <button className="btn-contour !py-1 !px-2 text-xs" onClick={() => verserTour(t.id)}>
+                      {t.statut === "verse" ? "Annuler" : "Marquer versé"}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
         </div>
 
+        {permissions.gererFinances ? (
         <form
           className="carte mt-4 grid sm:grid-cols-4 gap-3 items-end"
           onSubmit={(e) => {
@@ -287,6 +310,9 @@ export default function CommunautePage() {
           </div>
           <button type="submit" className="btn-or" disabled={!gereFinances}>Ajouter le tour</button>
         </form>
+        ) : (
+          <NotePermission texte="Les tours de part sont réservés au trésorier et aux administrateurs." />
+        )}
       </section>
 
       <section>
@@ -306,6 +332,7 @@ export default function CommunautePage() {
             </li>
           ))}
         </ul>
+        {permissions.moderer ? (
         <form
           className="carte mt-4 flex flex-wrap gap-3 items-end"
           onSubmit={(e) => {
@@ -321,6 +348,9 @@ export default function CommunautePage() {
           </div>
           <button type="submit" className="btn-or" disabled={!estModerateur}>Ajouter la règle</button>
         </form>
+        ) : (
+          <NotePermission texte="La gestion des règles est réservée aux modérateurs." />
+        )}
       </section>
     </div>
   );
