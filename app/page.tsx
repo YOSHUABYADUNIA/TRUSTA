@@ -72,8 +72,9 @@ function CartePost({ post }: { post: Post }) {
 }
 
 export default function AccueilPage() {
-  const { posts, ajouterPost, profil } = useTrusta();
+  const { posts, ajouterPost, profil, pret, modeDemo } = useTrusta();
   const { utilisateur, modeAuth } = useAuth();
+  const chargement = !pret && !modeDemo;
   const [filtre, setFiltre] = useState<Intention | "tous">("tous");
   const [intention, setIntention] = useState<Intention>("entraide");
   const [auteur, setAuteur] = useState("");
@@ -190,7 +191,10 @@ export default function AccueilPage() {
           {postsFiltres.map((p) => (
             <CartePost key={p.id} post={p} />
           ))}
-          {postsFiltres.length === 0 && (
+          {chargement && (
+            <p className="text-sm text-[#1c2b25]/60">Chargement du fil de la communauté…</p>
+          )}
+          {!chargement && postsFiltres.length === 0 && (
             <p className="text-sm text-[#1c2b25]/60">Aucune information pour cette intention.</p>
           )}
         </div>

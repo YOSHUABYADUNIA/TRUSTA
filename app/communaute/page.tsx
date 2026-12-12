@@ -32,7 +32,11 @@ export default function CommunautePage() {
     regles,
     ajouterRegle,
     supprimerRegle,
+    pret,
+    modeDemo,
   } = useTrusta();
+
+  const chargement = !pret && !modeDemo;
 
   const { permissions, modeAuth } = useAuth();
 
@@ -69,6 +73,8 @@ export default function CommunautePage() {
           <span><strong className="text-[#d4af37] text-xl">{tours.filter((t) => t.statut === "a_venir").length}</strong> tours à venir</span>
         </div>
       </section>
+
+      {chargement && <p className="text-sm text-[#1c2b25]/60">Chargement des données de la communauté…</p>}
 
       <section>
         <h2 className="text-2xl font-bold text-[#0b3d2e] mb-4">Membres</h2>
