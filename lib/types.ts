@@ -106,6 +106,40 @@ export const libellesStatutSignalement: Record<StatutSignalement, string> = {
   rejete: "Rejeté",
 };
 
+export type TypeConversation = "direct" | "groupe";
+
+export interface Conversation {
+  id: string;
+  type: TypeConversation;
+  titre?: string;
+  /** Identités réelles (user_id auth) des participants, moi inclus. */
+  participants: { userId: string; nom: string }[];
+  creePar: string;
+  dernierMessageA?: string;
+  /** Dernière lecture de l'utilisateur courant (permet le badge non lu). */
+  dernierLuA?: string;
+}
+
+export interface MessageConversation {
+  id: string;
+  conversationId: string;
+  auteurId: string;
+  auteur: string;
+  contenu: string;
+  date: string;
+}
+
+export type TypeNotification = "message" | "signalement" | "role" | "systeme";
+
+export interface NotificationItem {
+  id: string;
+  type: TypeNotification;
+  titre: string;
+  lien?: string;
+  lu: boolean;
+  date: string;
+}
+
 export interface Signalement {
   id: string;
   type: TypeSignalement;

@@ -14,9 +14,12 @@ import { clientSupabase } from "@/lib/supabase";
 import { useAuth, type Permissions } from "@/components/AuthProvider";
 import type {
   Besoin,
+  Conversation,
   Cotisation,
   Intention,
   Membre,
+  MessageConversation,
+  NotificationItem,
   Post,
   Profil,
   Projet,
@@ -44,6 +47,9 @@ const etatVide: EtatTrusta = {
   tours: [],
   regles: [],
   signalements: [],
+  conversations: [],
+  messages: [],
+  notifications: [],
   profil: profilVide,
 };
 
@@ -167,6 +173,104 @@ function nomParUserIdLocal(
   return membres.find((m) => m.userId === uid)?.nom;
 }
 
+// ---- Messagerie (migration 0006) : la RLS ne renvoie que mes conversations ----
+interface ConversationRow {
+  id: string;
+  type: Conversation["type"];
+  titre: string | null;
+  cree_par: string;
+  created_at: string;
+  dernier_message_a: string | null;
+}
+
+interface ConversationMembreRow {
+  conversation_id: string;
+  user_id: string;
+  dernier_lu_a: string | null;
+}
+
+interface MessageRow {
+  id: string;
+  conversation_id: string;
+  auteur_id: string;
+  contenu: string;
+  created_at: string;
+}
+
+interface NotificationRow {
+  id: string;
+  type: NotificationItem["type"];
+  titre: string;
+  lien: string | null;
+  lu: boolean;
+  created_at: string;
+}
+
+async function chargerMessagerie(
+  membres: MembreRow[],
+  moi: string,
+): Promise<Pick<EtatTrusta, "conversations" | "messages">> {
+  const [conversations, participations, messages] = await Promise.all([
+    clientSupabase!.from("conversations").select("*").order("dernier_message_a", { ascending: false, nullsFirst: false }),
+    clientSupabase!.from("conversation_membres").select("*"),
+    clientSupabase!.from("messages").select("*").order("created_at", { ascending: true }),
+  ]);
+  for (const res of [conversations, participations, messages]) {
+    if (res.error) throw new Error(res.error.message);
+  }
+
+  const nomParUserId = new Map<string, string>();
+  for (const m of membres) {
+    if (m.user_id) nomParUserId.set(m.user_id, m.nom);
+  }
+
+  const convsData = conversations.data as ConversationRow[];
+  const partsData = participations.data as ConversationMembreRow[];
+  const msgsData = messages.data as MessageRow[];
+
+  return {
+    conversations: convsData.map((c) => {
+      const maLigne = partsData.find((p) => p.conversation_id === c.id && p.user_id === moi);
+      return {
+        id: c.id,
+        type: c.type,
+        titre: c.titre ?? undefined,
+        participants: partsData
+          .filter((p) => p.conversation_id === c.id)
+          .map((p) => ({ userId: p.user_id, nom: nomParUserId.get(p.user_id) ?? "Membre" })),
+        creePar: c.cree_par,
+        dernierMessageA: c.dernier_message_a ?? undefined,
+        dernierLuA: maLigne?.dernier_lu_a ?? undefined,
+      };
+    }),
+    messages: msgsData.map((m) => ({
+      id: m.id,
+      conversationId: m.conversation_id,
+      auteurId: m.auteur_id,
+      auteur: nomParUserId.get(m.auteur_id) ?? "Membre",
+      contenu: m.contenu,
+      date: m.created_at,
+    })),
+  };
+}
+
+async function chargerNotifications(): Promise<NotificationItem[]> {
+  const { data, error } = await clientSupabase!
+    .from("notifications")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return (data as NotificationRow[]).map((n) => ({
+    id: n.id,
+    type: n.type,
+    titre: n.titre,
+    lien: n.lien ?? undefined,
+    lu: n.lu,
+    date: n.created_at,
+  }));
+}
+
 function lireProfilLocal(): Profil {
   try {
     const brut = window.localStorage.getItem(CLE_PROFIL);
@@ -186,7 +290,9 @@ async function lireEtatLocal(): Promise<EtatTrusta> {
   return { ...etatInitial, profil: lireProfilLocal() };
 }
 
-async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
+async function chargerDepuisSupabase(
+  idUtilisateur: string | null,
+): Promise<Omit<EtatTrusta, "profil">> {
   const [posts, projets, roles, besoins, membres, cotisations, tours, regles, signalements] =
     await Promise.all([
       clientSupabase!.from("posts").select("*").order("created_at", { ascending: false }),
@@ -228,7 +334,7 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
   const nomUtilisateur = (uid: string | null): string | undefined =>
     uid ? nomParUserId.get(uid) : undefined;
 
-  return {
+  const base = {
     posts: postsData.map((p) => ({
       id: p.id,
       auteur: p.auteur,
@@ -303,6 +409,28 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
       date: s.created_at.slice(0, 10),
     })),
   };
+
+  // Messagerie + notifications : si la migration 0006 n'est pas encore
+  // appliquée, on degrade proprement (listes vides) au lieu de tout casser.
+  let messagerie: Pick<EtatTrusta, "conversations" | "messages"> = {
+    conversations: [],
+    messages: [],
+  };
+  let notifications: NotificationItem[] = [];
+  if (idUtilisateur) {
+    try {
+      messagerie = await chargerMessagerie(membresData, idUtilisateur);
+    } catch (err) {
+      console.error("TRUSTA · messagerie indisponible (migration 0006 appliquée ?) :", err);
+    }
+    try {
+      notifications = await chargerNotifications();
+    } catch (err) {
+      console.error("TRUSTA · notifications indisponibles (migration 0006 appliquée ?) :", err);
+    }
+  }
+
+  return { ...base, conversations: messagerie.conversations, messages: messagerie.messages, notifications };
 }
 
 interface ContexteTrusta extends EtatTrusta {
@@ -341,6 +469,11 @@ interface ContexteTrusta extends EtatTrusta {
   signalerContenu: (type: TypeSignalement, cibleId: string | null, motif: string) => void;
   /** Traitement d'un signalement : réservé à la modération (RPC serveur). */
   traiterSignalement: (id: string, statut: StatutSignalement) => void;
+  /** Messagerie (migration 0006) : conversation directe ou de groupe. */
+  creerConversation: (autresUserIds: string[], titre?: string) => void;
+  envoyerMessage: (conversationId: string, contenu: string) => void;
+  marquerConversationLue: (conversationId: string) => void;
+  marquerNotificationsLues: () => void;
   majProfil: (profil: Profil) => void;
   supprimerProfil: () => void;
 }
@@ -429,7 +562,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let annule = false;
     (async () => {
       try {
-        const partiel = await chargerDepuisSupabase();
+        const partiel = await chargerDepuisSupabase(idUtilisateur);
         if (annule) return;
         setEtat((e) => ({ ...etatVide, ...partiel, profil: e.profil }));
         setPret(true);
@@ -1193,6 +1326,219 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ecrire, etat.signalements, journaliserErreur, nomAffiche],
   );
 
+  // ---- Messagerie et notifications (migration 0006) ----
+  const rafraichirMessagerie = useCallback(async () => {
+    if (!clientSupabase || !idUtilisateur) return;
+    try {
+      const { data: lignesMembres } = await clientSupabase.from("membres").select("*");
+      const partiel = await chargerMessagerie((lignesMembres ?? []) as MembreRow[], idUtilisateur);
+      setEtat((e) => ({ ...e, conversations: partiel.conversations, messages: partiel.messages }));
+    } catch (err) {
+      console.error("TRUSTA · rafraîchissement messagerie :", err);
+    }
+  }, [idUtilisateur]);
+
+  const rafraichirNotifications = useCallback(async () => {
+    if (!clientSupabase) return;
+    try {
+      const notifs = await chargerNotifications();
+      setEtat((e) => ({ ...e, notifications: notifs }));
+    } catch (err) {
+      console.error("TRUSTA · rafraîchissement notifications :", err);
+    }
+  }, []);
+
+  // Temps réel : dès qu'un message ou une notification arrive (trigger),
+  // on recharge — le contenu du payload n'est jamais utilisé directement.
+  useEffect(() => {
+    if (!clientSupabase || !idUtilisateur) return;
+    const sb = clientSupabase;
+    const canal = sb
+      .channel("messagerie-trusta")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages" },
+        () => void rafraichirMessagerie(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "notifications" },
+        () => void rafraichirNotifications(),
+      )
+      .subscribe();
+    return () => {
+      void sb.removeChannel(canal);
+    };
+  }, [idUtilisateur, rafraichirMessagerie, rafraichirNotifications]);
+
+  const creerConversation = useCallback<ContexteTrusta["creerConversation"]>(
+    (autresUserIds, titre) => {
+      if (autresUserIds.length === 0) {
+        setErreur("Choisis au moins un membre pour ouvrir une conversation.");
+        return;
+      }
+      ecrire("publier", "Connecte-toi pour démarrer une conversation.", () => {
+        if (!clientSupabase) {
+          // Mode démonstration : conversation locale avec des identifiants de démo.
+          const participants = [
+            { userId: "demo-moi", nom: nomAffiche() },
+            ...autresUserIds.map((uid) => ({
+              userId: uid,
+              nom: etat.membres.find((m) => `demo-${m.id}` === uid)?.nom ?? "Membre",
+            })),
+          ];
+          const nouvelle: Conversation = {
+            id: nouvelId(),
+            type: autresUserIds.length > 1 ? "groupe" : "direct",
+            titre: titre?.trim() || undefined,
+            participants,
+            creePar: "demo-moi",
+            dernierLuA: new Date().toISOString(),
+          };
+          setEtat((e) => ({ ...e, conversations: [nouvelle, ...e.conversations] }));
+          return null;
+        }
+        const sb = clientSupabase;
+        const convId = nouvelId();
+        setEtat((e) => ({
+          ...e,
+          conversations: [
+            {
+              id: convId,
+              type: autresUserIds.length > 1 ? "groupe" : "direct",
+              titre: titre?.trim() || undefined,
+              participants: [
+                ...(idUtilisateur ? [{ userId: idUtilisateur, nom: nomAffiche() }] : []),
+                ...autresUserIds.map((uid) => ({
+                  userId: uid,
+                  nom: nomParUserIdLocal(
+                    e.membres,
+                    uid,
+                  ) ?? "Membre",
+                })),
+              ],
+              creePar: idUtilisateur ?? "",
+              dernierLuA: new Date().toISOString(),
+            },
+            ...e.conversations,
+          ],
+        }));
+        return (async () => {
+          const { error } = await sb.from("conversations").insert({
+            id: convId,
+            type: autresUserIds.length > 1 ? "groupe" : "direct",
+            titre: titre?.trim() || null,
+            cree_par: idUtilisateur,
+          });
+          if (error) {
+            journaliserErreur("création de conversation", error);
+            setEtat((e) => ({
+              ...e,
+              conversations: e.conversations.filter((c) => c.id !== convId),
+            }));
+            return;
+          }
+          const { error: errMembres } = await sb.from("conversation_membres").insert([
+            { conversation_id: convId, user_id: idUtilisateur, ajoute_par: idUtilisateur },
+            ...autresUserIds.map((uid) => ({
+              conversation_id: convId,
+              user_id: uid,
+              ajoute_par: idUtilisateur,
+            })),
+          ]);
+          if (errMembres) {
+            journaliserErreur("participants de la conversation", errMembres);
+            setEtat((e) => ({
+              ...e,
+              conversations: e.conversations.filter((c) => c.id !== convId),
+            }));
+          }
+        })();
+      });
+    },
+    [ecrire, etat.membres, idUtilisateur, journaliserErreur, nomAffiche],
+  );
+
+  const envoyerMessage = useCallback<ContexteTrusta["envoyerMessage"]>(
+    (conversationId, contenu) => {
+      const contenuPropre = contenu.trim();
+      if (!contenuPropre) return;
+      ecrire("publier", "Connecte-toi pour envoyer un message.", () => {
+        const messageOptimiste: MessageConversation = {
+          id: nouvelId(),
+          conversationId,
+          auteurId: idUtilisateur ?? "demo-moi",
+          auteur: nomAffiche(),
+          contenu: contenuPropre,
+          date: new Date().toISOString(),
+        };
+        setEtat((e) => ({ ...e, messages: [...e.messages, messageOptimiste] }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("messages")
+          .insert({
+            conversation_id: conversationId,
+            auteur_id: idUtilisateur,
+            contenu: contenuPropre,
+          })
+          .then(({ error }) => {
+            if (error) {
+              journaliserErreur("envoi du message", error);
+              setEtat((e) => ({
+                ...e,
+                messages: e.messages.filter((m) => m.id !== messageOptimiste.id),
+              }));
+            }
+          });
+      });
+    },
+    [ecrire, idUtilisateur, journaliserErreur, nomAffiche],
+  );
+
+  const marquerConversationLue = useCallback<ContexteTrusta["marquerConversationLue"]>(
+    (conversationId) => {
+      if (!clientSupabase || !idUtilisateur) {
+        setEtat((e) => ({
+          ...e,
+          conversations: e.conversations.map((c) =>
+            c.id === conversationId
+              ? { ...c, dernierLuA: new Date().toISOString() }
+              : c,
+          ),
+        }));
+        return;
+      }
+      void Promise.resolve(
+        clientSupabase
+          .from("conversation_membres")
+          .update({ dernier_lu_a: new Date().toISOString() })
+          .eq("conversation_id", conversationId)
+          .eq("user_id", idUtilisateur)
+          .then(({ error }) => journaliserErreur("marquage lu", error)),
+      );
+    },
+    [idUtilisateur, journaliserErreur],
+  );
+
+  const marquerNotificationsLues = useCallback<ContexteTrusta["marquerNotificationsLues"]>(
+    () => {
+      setEtat((e) => ({
+        ...e,
+        notifications: e.notifications.map((n) => ({ ...n, lu: true })),
+      }));
+      if (!clientSupabase || !idUtilisateur) return;
+      void Promise.resolve(
+        clientSupabase
+          .from("notifications")
+          .update({ lu: true })
+          .eq("user_id", idUtilisateur)
+          .eq("lu", false)
+          .then(({ error }) => journaliserErreur("notifications", error)),
+      );
+    },
+    [idUtilisateur, journaliserErreur],
+  );
+
   // Profil : enregistré dans public.profils (compte connecté) sinon localStorage.
   const majProfil = useCallback<ContexteTrusta["majProfil"]>(
     (profil) => {
@@ -1258,6 +1604,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         changerStatutMembre,
         signalerContenu,
         traiterSignalement,
+        creerConversation,
+        envoyerMessage,
+        marquerConversationLue,
+        marquerNotificationsLues,
         majProfil,
         supprimerProfil,
       }}

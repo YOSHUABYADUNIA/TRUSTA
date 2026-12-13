@@ -4,12 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
+import { useTrusta } from "@/components/StoreProvider";
 
 const liens = [
   { href: "/tableau-de-bord", libelle: "Tableau de bord" },
   { href: "/", libelle: "Accueil" },
   { href: "/projets", libelle: "Projets & Actions" },
   { href: "/communaute", libelle: "Communauté" },
+  { href: "/messages", libelle: "Messages" },
   { href: "/profil", libelle: "Profil" },
 ];
 
@@ -26,6 +28,8 @@ export default function Navbar() {
   const pathname = usePathname();
   const [ouvert, setOuvert] = useState(false);
   const { utilisateur, ficheMembre, deconnexion, permissions } = useAuth();
+  const { notifications } = useTrusta();
+  const nonLues = notifications.filter((n) => !n.lu).length;
 
   // Lien Administration visible uniquement pour la modération et au-delà
   // (en mode démonstration, toutes les permissions sont actives).
@@ -79,6 +83,18 @@ export default function Navbar() {
         </nav>
 
         <div className="hidden md:flex items-center gap-2">
+          <Link
+            href="/notifications"
+            aria-label={`Notifications (${nonLues} non lues)`}
+            className="relative p-2 rounded-lg hover:bg-[#135641]"
+          >
+            <span aria-hidden>🔔</span>
+            {nonLues > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 grid place-items-center min-w-4 h-4 px-1 rounded-full bg-[#d4af37] text-[10px] font-bold text-[#062a1f]">
+                {nonLues > 9 ? "9+" : nonLues}
+              </span>
+            )}
+          </Link>
           {badgeRole}
           {boutonSession}
         </div>
@@ -110,6 +126,13 @@ export default function Navbar() {
             </Link>
           ))}
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-t border-[#135641]">
+            <Link
+              href="/notifications"
+              onClick={() => setOuvert(false)}
+              className="text-sm font-medium text-[#faf6ec]/85"
+            >
+              🔔 Notifications{nonLues > 0 ? ` (${nonLues})` : ""}
+            </Link>
             {utilisateur ? (
               <span className="flex items-center gap-2 text-sm text-[#faf6ec]/85">
                 <span className="truncate max-w-36">{utilisateur.email}</span>
