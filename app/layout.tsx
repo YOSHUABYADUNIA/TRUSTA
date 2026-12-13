@@ -5,6 +5,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { BandeauMessages } from "@/components/BandeauMessages";
 import { StoreProvider } from "@/components/StoreProvider";
 import Navbar from "@/components/Navbar";
+import { siteUrl } from "@/lib/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,8 +16,6 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
-
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://trusta-pink.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

@@ -213,7 +213,7 @@ async function chargerMessagerie(
   const [conversations, participations, messages] = await Promise.all([
     clientSupabase!.from("conversations").select("*").order("dernier_message_a", { ascending: false, nullsFirst: false }),
     clientSupabase!.from("conversation_membres").select("*"),
-    clientSupabase!.from("messages").select("*").order("created_at", { ascending: true }),
+    clientSupabase!.from("messages").select("*").order("created_at", { ascending: true }).limit(500),
   ]);
   for (const res of [conversations, participations, messages]) {
     if (res.error) throw new Error(res.error.message);
@@ -295,11 +295,11 @@ async function chargerDepuisSupabase(
 ): Promise<Omit<EtatTrusta, "profil">> {
   const [posts, projets, roles, besoins, membres, cotisations, tours, regles, signalements] =
     await Promise.all([
-      clientSupabase!.from("posts").select("*").order("created_at", { ascending: false }),
+      clientSupabase!.from("posts").select("*").order("created_at", { ascending: false }).limit(100),
       clientSupabase!.from("projets").select("*").order("created_at", { ascending: false }),
       clientSupabase!.from("projet_roles").select("*"),
       clientSupabase!.from("besoins").select("*"),
-      clientSupabase!.from("membres").select("*").order("depuis"),
+      clientSupabase!.from("membres").select("*").order("depuis").limit(500),
       clientSupabase!.from("cotisations").select("*, membres(nom)").order("created_at", { ascending: false }),
       clientSupabase!.from("tours_de_part").select("*, membres(nom)").order("date_tour"),
       clientSupabase!.from("regles").select("*").order("created_at"),

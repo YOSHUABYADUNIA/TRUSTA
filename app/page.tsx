@@ -102,6 +102,12 @@ export default function AccueilPage() {
     [posts, filtre],
   );
 
+  // Pagination simple du fil (mission, phase 8) : 8 publications affichées,
+  // bouton « Afficher plus » au lieu de tout rendre d'un coup.
+  const [nbAffiches, setNbAffiches] = useState(8);
+  const postsAffiches = postsFiltres.slice(0, nbAffiches);
+  const resteAfficher = postsFiltres.length - postsAffiches.length;
+
   const compte = (i: Intention) => posts.filter((p) => p.intention === i).length;
 
   return (
@@ -204,7 +210,7 @@ export default function AccueilPage() {
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          {postsFiltres.map((p) => (
+          {postsAffiches.map((p) => (
             <CartePost key={p.id} post={p} />
           ))}
           {chargement && (
@@ -214,6 +220,16 @@ export default function AccueilPage() {
             <p className="text-sm text-[#1c2b25]/60">Aucune information pour cette intention.</p>
           )}
         </div>
+        {resteAfficher > 0 && (
+          <div className="flex justify-center">
+            <button
+              className="btn-contour"
+              onClick={() => setNbAffiches((n) => n + 8)}
+            >
+              Afficher plus ({resteAfficher} restant{resteAfficher > 1 ? "s" : ""})
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="carte bg-[#f1e9d6]">
