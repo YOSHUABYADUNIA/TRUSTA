@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
@@ -16,10 +16,38 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://trusta-pink.vercel.app";
+
 export const metadata: Metadata = {
-  title: "TRUSTA — Find your Kindred",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "TRUSTA — Find your Kindred",
+    template: "%s · TRUSTA",
+  },
   description:
     "TRUSTA : la plateforme du réseau communautaire où la communauté s'informe, s'entraide et cotise pour faire des projets. Ici c'est ta famille, ta parole vaut de l'or.",
+  applicationName: "TRUSTA",
+  keywords: ["communauté", "entraide", "tontine", "cotisations", "projets collectifs"],
+  openGraph: {
+    type: "website",
+    locale: "fr_FR",
+    siteName: "TRUSTA",
+    title: "TRUSTA — Find your Kindred",
+    description:
+      "La plateforme communautaire où la communauté s'informe, s'entraide et cotise pour faire des projets.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "TRUSTA — Find your Kindred",
+    description:
+      "La plateforme communautaire où la communauté s'informe, s'entraide et cotise pour faire des projets.",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b3d2e",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
