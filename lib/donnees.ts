@@ -110,11 +110,11 @@ export const etatInitial: EtatTrusta = {
     { id: "m5", nom: "Khadija B.", role: "membre", quartier: "Yoff", depuis: "2025-09-12" },
   ],
   cotisations: [
-    { id: "c1", membre: "Awa D.", montant: 5000, periode: "Décembre 2026", payee: true },
-    { id: "c2", membre: "Moussa T.", montant: 5000, periode: "Décembre 2026", payee: true },
-    { id: "c3", membre: "Fatou N.", montant: 5000, periode: "Décembre 2026", payee: false },
-    { id: "c4", membre: "Ibrahima S.", montant: 5000, periode: "Décembre 2026", payee: false },
-    { id: "c5", membre: "Khadija B.", montant: 5000, periode: "Décembre 2026", payee: true },
+    { id: "c1", membre: "Awa D.", montant: 5000, periode: "Décembre 2026", payee: true, statut: "confirme" },
+    { id: "c2", membre: "Moussa T.", montant: 5000, periode: "Décembre 2026", payee: true, statut: "confirme" },
+    { id: "c3", membre: "Fatou N.", montant: 5000, periode: "Décembre 2026", payee: false, statut: "attendu" },
+    { id: "c4", membre: "Ibrahima S.", montant: 5000, periode: "Décembre 2026", payee: false, statut: "attendu" },
+    { id: "c5", membre: "Khadija B.", montant: 5000, periode: "Décembre 2026", payee: true, statut: "confirme" },
   ],
   tours: [
     { id: "t1", beneficiaire: "Moussa T.", montant: 25000, date: "2026-12-15", statut: "a_venir" },

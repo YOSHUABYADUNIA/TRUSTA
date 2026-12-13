@@ -6,6 +6,25 @@ export type TypeBesoin = "materiel" | "tache" | "besoin";
 
 export type RoleMembre = "membre" | "moderateur" | "tresorier" | "administrateur";
 
+/** Cycle de vie d'un paiement (migration 0004). La confirmation est
+ * toujours validée côté serveur par le trésorier/administrateur. */
+export type StatutPaiement =
+  | "attendu"
+  | "declare"
+  | "confirme"
+  | "rejete"
+  | "annule"
+  | "rembourse";
+
+export const libellesStatutPaiement: Record<StatutPaiement, string> = {
+  attendu: "Attendu",
+  declare: "Déclaré",
+  confirme: "Confirmé",
+  rejete: "Rejeté",
+  annule: "Annulé",
+  rembourse: "Remboursé",
+};
+
 export interface Post {
   id: string;
   auteur: string;
@@ -57,7 +76,14 @@ export interface Cotisation {
   membre: string;
   montant: number;
   periode: string;
+  /** Statut détaillé du paiement (payee est dérivé : déclarée/confirmée). */
+  statut: StatutPaiement;
   payee: boolean;
+  /** Responsable de la validation (nom, résolu côté serveur quand possible). */
+  valideePar?: string;
+  valideeA?: string;
+  /** Référence de transaction (prestation de paiement, reçu…). */
+  reference?: string;
 }
 
 export interface TourDePart {
