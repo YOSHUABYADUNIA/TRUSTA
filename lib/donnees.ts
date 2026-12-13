@@ -5,6 +5,7 @@ import type {
   Profil,
   Projet,
   Regle,
+  Signalement,
   TourDePart,
 } from "./types";
 
@@ -15,6 +16,7 @@ export interface EtatTrusta {
   cotisations: Cotisation[];
   tours: TourDePart[];
   regles: Regle[];
+  signalements: Signalement[];
   profil: Profil;
 }
 
@@ -103,11 +105,11 @@ export const etatInitial: EtatTrusta = {
     },
   ],
   membres: [
-    { id: "m1", nom: "Awa D.", role: "moderateur", quartier: "Ngor", telephone: "+221 77 000 00 01", depuis: "2025-01-15" },
-    { id: "m2", nom: "Moussa T.", role: "tresorier", quartier: "Yoff", telephone: "+221 77 000 00 02", depuis: "2025-02-10" },
-    { id: "m3", nom: "Fatou N.", role: "membre", quartier: "Ngor", depuis: "2025-04-02" },
-    { id: "m4", nom: "Ibrahima S.", role: "membre", quartier: "Ouakam", depuis: "2025-06-20" },
-    { id: "m5", nom: "Khadija B.", role: "membre", quartier: "Yoff", depuis: "2025-09-12" },
+    { id: "m1", nom: "Awa D.", role: "moderateur", statut: "actif", quartier: "Ngor", telephone: "+221 77 000 00 01", depuis: "2025-01-15" },
+    { id: "m2", nom: "Moussa T.", role: "tresorier", statut: "actif", quartier: "Yoff", telephone: "+221 77 000 00 02", depuis: "2025-02-10" },
+    { id: "m3", nom: "Fatou N.", role: "membre", statut: "actif", quartier: "Ngor", depuis: "2025-04-02" },
+    { id: "m4", nom: "Ibrahima S.", role: "membre", statut: "suspendu", quartier: "Ouakam", depuis: "2025-06-20" },
+    { id: "m5", nom: "Khadija B.", role: "membre", statut: "actif", quartier: "Yoff", depuis: "2025-09-12" },
   ],
   cotisations: [
     { id: "c1", membre: "Awa D.", montant: 5000, periode: "Décembre 2026", payee: true, statut: "confirme" },
@@ -127,6 +129,27 @@ export const etatInitial: EtatTrusta = {
     { id: "rg3", texte: "Les tours de part suivent l'ordre d'inscription, aucun favoritisme." },
     { id: "rg4", texte: "Toute idée devenant projet doit être validée par le modérateur ou son auteur." },
     { id: "rg5", texte: "Le matériel communautaire est inventorié et rendu après usage." },
+  ],
+  signalements: [
+    {
+      id: "sg1",
+      type: "post",
+      cibleId: "p3",
+      signaleur: "Moussa T.",
+      motif: "Contenu hors sujet : publicité commerciale répétée, à vérifier par la modération.",
+      statut: "ouvert",
+      date: "2026-12-10",
+    },
+    {
+      id: "sg2",
+      type: "autre",
+      signaleur: "Khadija B.",
+      motif: "Un compte inconnu a essayé de rejoindre le groupe en se présentant comme membre du quartier.",
+      statut: "traite",
+      traitePar: "Awa D.",
+      traiteA: "2026-12-09T18:30:00.000Z",
+      date: "2026-12-08",
+    },
   ],
   profil: {
     nom: "",

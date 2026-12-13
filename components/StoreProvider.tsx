@@ -20,10 +20,15 @@ import type {
   Post,
   Profil,
   Projet,
+  RoleMembre,
+  Signalement,
+  StatutMembre,
   StatutPaiement,
   StatutPost,
+  StatutSignalement,
   TourDePart,
   TypeBesoin,
+  TypeSignalement,
 } from "@/lib/types";
 
 const CLE_STORAGE = "trusta-etat-v1";
@@ -38,6 +43,7 @@ const etatVide: EtatTrusta = {
   cotisations: [],
   tours: [],
   regles: [],
+  signalements: [],
   profil: profilVide,
 };
 
@@ -85,9 +91,22 @@ interface MembreRow {
   user_id: string | null;
   nom: string;
   role: Membre["role"];
+  statut: StatutMembre | null;
   quartier: string | null;
   telephone: string | null;
   depuis: string;
+}
+
+interface SignalementRow {
+  id: string;
+  type: TypeSignalement;
+  cible_id: string | null;
+  signaleur_id: string | null;
+  motif: string;
+  statut: Signalement["statut"];
+  traite_par: string | null;
+  traite_a: string | null;
+  created_at: string;
 }
 
 interface CotisationRow {
@@ -139,6 +158,15 @@ function aujourd(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/** Résolution d'un nom à partir de l'identité réelle (user_id auth), jamais l'inverse. */
+function nomParUserIdLocal(
+  membres: Membre[],
+  uid: string | null | undefined,
+): string | undefined {
+  if (!uid) return undefined;
+  return membres.find((m) => m.userId === uid)?.nom;
+}
+
 function lireProfilLocal(): Profil {
   try {
     const brut = window.localStorage.getItem(CLE_PROFIL);
@@ -159,18 +187,26 @@ async function lireEtatLocal(): Promise<EtatTrusta> {
 }
 
 async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
-  const [posts, projets, roles, besoins, membres, cotisations, tours, regles] = await Promise.all([
-    clientSupabase!.from("posts").select("*").order("created_at", { ascending: false }),
-    clientSupabase!.from("projets").select("*").order("created_at", { ascending: false }),
-    clientSupabase!.from("projet_roles").select("*"),
-    clientSupabase!.from("besoins").select("*"),
-    clientSupabase!.from("membres").select("*").order("depuis"),
-    clientSupabase!.from("cotisations").select("*, membres(nom)").order("created_at", { ascending: false }),
-    clientSupabase!.from("tours_de_part").select("*, membres(nom)").order("date_tour"),
-    clientSupabase!.from("regles").select("*").order("created_at"),
-  ]);
+  const [posts, projets, roles, besoins, membres, cotisations, tours, regles, signalements] =
+    await Promise.all([
+      clientSupabase!.from("posts").select("*").order("created_at", { ascending: false }),
+      clientSupabase!.from("projets").select("*").order("created_at", { ascending: false }),
+      clientSupabase!.from("projet_roles").select("*"),
+      clientSupabase!.from("besoins").select("*"),
+      clientSupabase!.from("membres").select("*").order("depuis"),
+      clientSupabase!.from("cotisations").select("*, membres(nom)").order("created_at", { ascending: false }),
+      clientSupabase!.from("tours_de_part").select("*, membres(nom)").order("date_tour"),
+      clientSupabase!.from("regles").select("*").order("created_at"),
+      // La RLS ne renvoie que les signalements visibles par l'utilisateur
+      // (les siens, plus tous ceux de la modération). Les FK pointent vers
+      // auth.users : les noms sont résolus côté interface via les fiches.
+      clientSupabase!
+        .from("signalements")
+        .select("*")
+        .order("created_at", { ascending: false }),
+    ]);
 
-  for (const res of [posts, projets, roles, besoins, membres, cotisations, tours, regles]) {
+  for (const res of [posts, projets, roles, besoins, membres, cotisations, tours, regles, signalements]) {
     if (res.error) throw new Error(res.error.message);
   }
 
@@ -182,6 +218,15 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
   const cotisationsData = cotisations.data as CotisationRow[];
   const toursData = tours.data as TourRow[];
   const reglesData = regles.data as RegleRow[];
+  const signalementsData = signalements.data as SignalementRow[];
+
+  // Résolution des noms par identité réelle (user_id) — jamais par nom.
+  const nomParUserId = new Map<string, string>();
+  for (const m of membresData) {
+    if (m.user_id) nomParUserId.set(m.user_id, m.nom);
+  }
+  const nomUtilisateur = (uid: string | null): string | undefined =>
+    uid ? nomParUserId.get(uid) : undefined;
 
   return {
     posts: postsData.map((p) => ({
@@ -222,6 +267,7 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
       userId: m.user_id ?? undefined,
       nom: m.nom,
       role: m.role,
+      statut: m.statut ?? "actif",
       quartier: m.quartier ?? undefined,
       telephone: m.telephone ?? undefined,
       depuis: m.depuis,
@@ -244,6 +290,18 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
       statut: t.statut,
     })),
     regles: reglesData.map((r) => ({ id: r.id, texte: r.texte })),
+    signalements: signalementsData.map((s) => ({
+      id: s.id,
+      type: s.type,
+      cibleId: s.cible_id ?? undefined,
+      signaleur: nomUtilisateur(s.signaleur_id) ?? "Membre",
+      signaleurId: s.signaleur_id ?? undefined,
+      motif: s.motif,
+      statut: s.statut,
+      traitePar: nomUtilisateur(s.traite_par),
+      traiteA: s.traite_a ?? undefined,
+      date: s.created_at.slice(0, 10),
+    })),
   };
 }
 
@@ -275,6 +333,14 @@ interface ContexteTrusta extends EtatTrusta {
   verserTour: (id: string) => void;
   ajouterRegle: (texte: string) => void;
   supprimerRegle: (id: string) => void;
+  /** Administration (migration 0005) : rôle attribué via RPC serveur. */
+  changerRoleMembre: (id: string, role: RoleMembre) => void;
+  /** Administration (migration 0005) : suspension via RPC serveur. */
+  changerStatutMembre: (id: string, statut: StatutMembre) => void;
+  /** Signalement par un membre connecté (RPC serveur). */
+  signalerContenu: (type: TypeSignalement, cibleId: string | null, motif: string) => void;
+  /** Traitement d'un signalement : réservé à la modération (RPC serveur). */
+  traiterSignalement: (id: string, statut: StatutSignalement) => void;
   majProfil: (profil: Profil) => void;
   supprimerProfil: () => void;
 }
@@ -963,6 +1029,170 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ecrire, journaliserErreur],
   );
 
+  // ---- Administration (migration 0005) : contrôle serveur systématique ----
+  const changerRoleMembre = useCallback<ContexteTrusta["changerRoleMembre"]>(
+    (id, role) => {
+      const cible = etat.membres.find((m) => m.id === id);
+      if (!cible) return;
+      ecrire("administrer", "L'attribution des rôles est réservée aux administrateurs.", () => {
+        if (cible.userId && utilisateur && cible.userId === utilisateur.id) {
+          setErreur("Un administrateur ne peut pas modifier son propre rôle.");
+          return null;
+        }
+        const avant = cible.role;
+        setEtat((e) => ({
+          ...e,
+          membres: e.membres.map((m) => (m.id === id ? { ...m, role } : m)),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .rpc("changer_role_membre", { p_membre_id: id, p_role: role })
+          .then(({ error }) => {
+            if (error) {
+              journaliserErreur("changement de rôle", error);
+              setEtat((e) => ({
+                ...e,
+                membres: e.membres.map((m) => (m.id === id ? { ...m, role: avant } : m)),
+              }));
+            }
+          });
+      });
+    },
+    [ecrire, etat.membres, journaliserErreur, utilisateur],
+  );
+
+  const changerStatutMembre = useCallback<ContexteTrusta["changerStatutMembre"]>(
+    (id, statut) => {
+      const cible = etat.membres.find((m) => m.id === id);
+      if (!cible) return;
+      ecrire("administrer", "La suspension des comptes est réservée aux administrateurs.", () => {
+        if (cible.userId && utilisateur && cible.userId === utilisateur.id) {
+          setErreur("Un administrateur ne peut pas suspendre son propre compte.");
+          return null;
+        }
+        const avant = cible.statut ?? "actif";
+        setEtat((e) => ({
+          ...e,
+          membres: e.membres.map((m) => (m.id === id ? { ...m, statut } : m)),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .rpc("changer_statut_membre", { p_membre_id: id, p_statut: statut })
+          .then(({ error }) => {
+            if (error) {
+              journaliserErreur("statut du membre", error);
+              setEtat((e) => ({
+                ...e,
+                membres: e.membres.map((m) => (m.id === id ? { ...m, statut: avant } : m)),
+              }));
+            }
+          });
+      });
+    },
+    [ecrire, etat.membres, journaliserErreur, utilisateur],
+  );
+
+  const signalerContenu = useCallback<ContexteTrusta["signalerContenu"]>(
+    (type, cibleId, motif) => {
+      const motifPropre = motif.trim();
+      if (motifPropre.length < 3 || motifPropre.length > 500) {
+        setErreur("Le motif du signalement doit contenir entre 3 et 500 caractères.");
+        return;
+      }
+      ecrire("publier", "Connecte-toi pour signaler un contenu.", () => {
+        if (!clientSupabase) {
+          // Mode démonstration : enregistrement local.
+          const nouveau: Signalement = {
+            id: nouvelId(),
+            type,
+            cibleId: cibleId ?? undefined,
+            signaleur: nomAffiche(),
+            signaleurId: utilisateur?.id,
+            motif: motifPropre,
+            statut: "ouvert",
+            date: aujourd(),
+          };
+          setEtat((e) => ({ ...e, signalements: [nouveau, ...e.signalements] }));
+          return null;
+        }
+        const sb = clientSupabase;
+        return sb
+          .rpc("signaler_contenu", {
+            p_type: type,
+            p_cible_id: cibleId,
+            p_motif: motifPropre,
+          })
+          .then(({ error }) => {
+            if (error) {
+              journaliserErreur("signalement", error);
+              return;
+            }
+            // Recharge ciblé : la RLS renvoie le signalement créé.
+            void Promise.resolve(
+              sb
+                .from("signalements")
+                .select("*")
+                .order("created_at", { ascending: false }),
+            ).then(({ data, error: errLecture }) => {
+              if (errLecture || !data) return;
+              setEtat((e) => ({
+                ...e,
+                signalements: (data as SignalementRow[]).map((s) => ({
+                  id: s.id,
+                  type: s.type,
+                  cibleId: s.cible_id ?? undefined,
+                  signaleur: nomParUserIdLocal(e.membres, s.signaleur_id) ?? "Membre",
+                  signaleurId: s.signaleur_id ?? undefined,
+                  motif: s.motif,
+                  statut: s.statut,
+                  traitePar: nomParUserIdLocal(e.membres, s.traite_par),
+                  traiteA: s.traite_a ?? undefined,
+                  date: s.created_at.slice(0, 10),
+                })),
+              }));
+            });
+          });
+      });
+    },
+    [ecrire, journaliserErreur, nomAffiche, utilisateur],
+  );
+
+  const traiterSignalement = useCallback<ContexteTrusta["traiterSignalement"]>(
+    (id, statut) => {
+      ecrire("moderer", "Le traitement des signalements est réservé à la modération.", () => {
+        const avant = etat.signalements.find((s) => s.id === id);
+        setEtat((e) => ({
+          ...e,
+          signalements: e.signalements.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  statut,
+                  traitePar: nomAffiche(),
+                  traiteA: new Date().toISOString(),
+                }
+              : s,
+          ),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .rpc("traiter_signalement", { p_signalement_id: id, p_statut: statut })
+          .then(({ error }) => {
+            if (error) {
+              journaliserErreur("traitement signalement", error);
+              setEtat((e) => ({
+                ...e,
+                signalements: e.signalements.map((s) =>
+                  s.id === id && avant ? avant : s,
+                ),
+              }));
+            }
+          });
+      });
+    },
+    [ecrire, etat.signalements, journaliserErreur, nomAffiche],
+  );
+
   // Profil : enregistré dans public.profils (compte connecté) sinon localStorage.
   const majProfil = useCallback<ContexteTrusta["majProfil"]>(
     (profil) => {
@@ -1024,6 +1254,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         verserTour,
         ajouterRegle,
         supprimerRegle,
+        changerRoleMembre,
+        changerStatutMembre,
+        signalerContenu,
+        traiterSignalement,
         majProfil,
         supprimerProfil,
       }}

@@ -6,6 +6,22 @@ export type TypeBesoin = "materiel" | "tache" | "besoin";
 
 export type RoleMembre = "membre" | "moderateur" | "tresorier" | "administrateur";
 
+export const libellesRoleMembre: Record<RoleMembre, string> = {
+  membre: "Membre",
+  moderateur: "Modérateur",
+  tresorier: "Trésorier",
+  administrateur: "Administrateur",
+};
+
+/** Statut du compte membre (migration 0005) : modifiable uniquement par
+ * une RPC serveur réservée aux administrateurs. */
+export type StatutMembre = "actif" | "suspendu";
+
+export const libellesStatutMembre: Record<StatutMembre, string> = {
+  actif: "Actif",
+  suspendu: "Suspendu",
+};
+
 /** Cycle de vie d'un paiement (migration 0004). La confirmation est
  * toujours validée côté serveur par le trésorier/administrateur. */
 export type StatutPaiement =
@@ -66,9 +82,42 @@ export interface Membre {
   userId?: string;
   nom: string;
   role: RoleMembre;
+  /** Suspension administrative (migration 0005) : uniquement via RPC serveur. */
+  statut?: StatutMembre;
   quartier?: string;
   telephone?: string;
   depuis: string;
+}
+
+export type TypeSignalement = "post" | "projet" | "membre" | "autre";
+
+export const libellesTypeSignalement: Record<TypeSignalement, string> = {
+  post: "Publication",
+  projet: "Projet",
+  membre: "Membre",
+  autre: "Autre",
+};
+
+export type StatutSignalement = "ouvert" | "traite" | "rejete";
+
+export const libellesStatutSignalement: Record<StatutSignalement, string> = {
+  ouvert: "Ouvert",
+  traite: "Traité",
+  rejete: "Rejeté",
+};
+
+export interface Signalement {
+  id: string;
+  type: TypeSignalement;
+  cibleId?: string;
+  /** Nom du signaleur (résolu côté interface). */
+  signaleur: string;
+  signaleurId?: string;
+  motif: string;
+  statut: StatutSignalement;
+  traitePar?: string;
+  traiteA?: string;
+  date: string;
 }
 
 export interface Cotisation {
