@@ -20,6 +20,7 @@ import type {
   Post,
   Profil,
   Projet,
+  StatutPaiement,
   StatutPost,
   TourDePart,
   TypeBesoin,
@@ -94,7 +95,11 @@ interface CotisationRow {
   membre_id: string;
   montant: number;
   periode: string;
+  statut: StatutPaiement;
   payee: boolean;
+  validee_par: string | null;
+  validee_a: string | null;
+  reference: string | null;
   membres: { nom: string } | null;
 }
 
@@ -226,7 +231,10 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
       membre: c.membres?.nom ?? "Membre inconnu",
       montant: Number(c.montant),
       periode: c.periode,
+      statut: c.statut ?? (c.payee ? "declare" : "attendu"),
       payee: c.payee,
+      valideeA: c.validee_a ?? undefined,
+      reference: c.reference ?? undefined,
     })),
     tours: toursData.map((t) => ({
       id: t.id,
@@ -261,7 +269,8 @@ interface ContexteTrusta extends EtatTrusta {
   ajouterMembre: (membre: Omit<Membre, "id" | "depuis">) => void;
   supprimerMembre: (id: string) => void;
   ajouterCotisation: (cotisation: Omit<Cotisation, "id">) => void;
-  basculerCotisation: (id: string) => void;
+  /** Changement de statut d'un paiement : validé côté serveur (RPC 0004). */
+  changerStatutCotisation: (id: string, statut: StatutPaiement, reference?: string) => void;
   ajouterTour: (tour: Omit<TourDePart, "id">) => void;
   verserTour: (id: string) => void;
   ajouterRegle: (texte: string) => void;
@@ -779,7 +788,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         "Les cotisations sont réservées au trésorier (et aux administrateurs).",
         () => {
           const id = nouvelId();
-          setEtat((e) => ({ ...e, cotisations: [...e.cotisations, { ...cotisation, id }] }));
+          setEtat((e) => ({
+            ...e,
+            cotisations: [...e.cotisations, { ...cotisation, id }],
+          }));
           if (!clientSupabase) return null;
           const membre = etat.membres.find((m) => m.nom === cotisation.membre);
           if (!membre) {
@@ -805,33 +817,46 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ecrire, etat.membres, journaliserErreur],
   );
 
-  const basculerCotisation = useCallback<ContexteTrusta["basculerCotisation"]>(
-    (id) => {
+  // Changement de statut d'un paiement : la confirmation est TOUJOURS
+  // validée côté serveur (RPC changer_statut_paiement, migration 0004) :
+  // rôle trésorier vérifié en base, inscription automatique au journal
+  // d'audit. Rollback local en cas d'échec.
+  const changerStatutCotisation = useCallback<ContexteTrusta["changerStatutCotisation"]>(
+    (id, statut, reference) => {
       ecrire(
         "gererFinances",
         "La validation des paiements est réservée au trésorier (et aux administrateurs).",
         () => {
-          let payee = false;
+          let ancien: { statut: StatutPaiement; payee: boolean } | null = null;
           setEtat((e) => ({
             ...e,
             cotisations: e.cotisations.map((c) => {
               if (c.id !== id) return c;
-              payee = !c.payee;
-              return { ...c, payee };
+              ancien = { statut: c.statut, payee: c.payee };
+              return {
+                ...c,
+                statut,
+                payee: statut === "declare" || statut === "confirme",
+                reference: reference ?? c.reference,
+              };
             }),
           }));
           if (!clientSupabase) return null;
           return clientSupabase
-            .from("cotisations")
-            .update({ payee })
-            .eq("id", id)
+            .rpc("changer_statut_paiement", {
+              p_cotisation: id,
+              p_statut: statut,
+              p_reference: reference ?? null,
+            })
             .then(({ error }) => {
               if (error) {
-                journaliserErreur("statut cotisation", error);
+                journaliserErreur("statut paiement", error);
                 // rollback
                 setEtat((e) => ({
                   ...e,
-                  cotisations: e.cotisations.map((c) => (c.id === id ? { ...c, payee: !payee } : c)),
+                  cotisations: e.cotisations.map((c) =>
+                    ancien && c.id === id ? { ...c, statut: ancien.statut, payee: ancien.payee } : c,
+                  ),
                 }));
               }
             });
@@ -994,7 +1019,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ajouterMembre,
         supprimerMembre,
         ajouterCotisation,
-        basculerCotisation,
+        changerStatutCotisation,
         ajouterTour,
         verserTour,
         ajouterRegle,
