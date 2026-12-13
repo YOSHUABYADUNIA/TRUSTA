@@ -13,6 +13,8 @@ const liens = [
   { href: "/profil", libelle: "Profil" },
 ];
 
+const lienAdministration = { href: "/administration", libelle: "Administration" };
+
 const libellesRole: Record<string, string> = {
   membre: "Membre",
   moderateur: "Modérateur",
@@ -23,7 +25,11 @@ const libellesRole: Record<string, string> = {
 export default function Navbar() {
   const pathname = usePathname();
   const [ouvert, setOuvert] = useState(false);
-  const { utilisateur, ficheMembre, deconnexion } = useAuth();
+  const { utilisateur, ficheMembre, deconnexion, permissions } = useAuth();
+
+  // Lien Administration visible uniquement pour la modération et au-delà
+  // (en mode démonstration, toutes les permissions sont actives).
+  const liensVisibles = permissions.moderer ? [...liens, lienAdministration] : liens;
 
   const badgeRole = ficheMembre && (
     <span className="inline-flex items-center rounded-full bg-[#135641] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#e9cf7a]">
@@ -57,7 +63,7 @@ export default function Navbar() {
         </Link>
 
         <nav className="hidden md:flex items-center gap-1">
-          {liens.map((l) => (
+          {liensVisibles.map((l) => (
             <Link
               key={l.href}
               href={l.href}
@@ -91,7 +97,7 @@ export default function Navbar() {
 
       {ouvert && (
         <nav className="md:hidden border-t border-[#135641] bg-[#0b3d2e]">
-          {liens.map((l) => (
+          {liensVisibles.map((l) => (
             <Link
               key={l.href}
               href={l.href}

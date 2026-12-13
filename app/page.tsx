@@ -12,9 +12,10 @@ function BadgePost({ post }: { post: Post }) {
 }
 
 function CartePost({ post }: { post: Post }) {
-  const { resoudrePost, reagirPost, transformerEnProjet } = useTrusta();
+  const { resoudrePost, reagirPost, transformerEnProjet, signalerContenu } = useTrusta();
   const { utilisateur, permissions, modeAuth } = useAuth();
   const [message, setMessage] = useState("");
+  const estAuteur = Boolean(post.auteurId && utilisateur && post.auteurId === utilisateur.id);
   const peutModererCePost =
     !modeAuth || permissions.moderer || Boolean(post.auteurId && utilisateur && post.auteurId === utilisateur.id);
   const peutConvertir =
@@ -47,6 +48,21 @@ function CartePost({ post }: { post: Post }) {
         {peutModererCePost && (
           <button className="btn-vert !py-1.5" onClick={() => resoudrePost(post.id)}>
             {post.statut === "ouvert" ? "Marquer résolu" : "Rouvrir"}
+          </button>
+        )}
+        {!estAuteur && (
+          <button
+            className="btn-contour !py-1.5"
+            onClick={() => {
+              const motif = window.prompt(
+                "Motif du signalement (3 à 500 caractères) :",
+              );
+              if (motif === null) return;
+              signalerContenu("post", post.id, motif);
+              setMessage("Signalement transmis à la modération. Merci.");
+            }}
+          >
+            🚩 Signaler
           </button>
         )}
         {post.intention === "idee" && !post.convertiEnProjet && peutConvertir && (
