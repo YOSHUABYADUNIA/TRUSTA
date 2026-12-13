@@ -143,8 +143,9 @@ function CarteProjet({ projet }: { projet: Projet }) {
 }
 
 export default function ProjetsPage() {
-  const { projets, ajouterProjet, profil } = useTrusta();
+  const { projets, ajouterProjet, profil, pret, modeDemo } = useTrusta();
   const { utilisateur, modeAuth } = useAuth();
+  const chargement = !pret && !modeDemo;
   const [titre, setTitre] = useState("");
   const [description, setDescription] = useState("");
 
@@ -203,7 +204,8 @@ export default function ProjetsPage() {
         {projets.map((p) => (
           <CarteProjet key={p.id} projet={p} />
         ))}
-        {projets.length === 0 && (
+        {chargement && <p className="text-sm text-[#1c2b25]/60">Chargement des projets…</p>}
+        {!chargement && projets.length === 0 && (
           <p className="text-sm text-[#1c2b25]/60">
             Aucun projet pour l&apos;instant. Convertis une idée depuis l&apos;accueil ou crée-en un ci-dessus.
           </p>

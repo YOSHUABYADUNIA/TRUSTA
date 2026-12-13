@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 
 const liens = [
+  { href: "/tableau-de-bord", libelle: "Tableau de bord" },
   { href: "/", libelle: "Accueil" },
   { href: "/projets", libelle: "Projets & Actions" },
   { href: "/messages", libelle: "Messages" },

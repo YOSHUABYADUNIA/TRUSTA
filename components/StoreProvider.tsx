@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -239,6 +240,8 @@ async function chargerDepuisSupabase(): Promise<Omit<EtatTrusta, "profil">> {
 
 interface ContexteTrusta extends EtatTrusta {
   pret: boolean;
+  /** true pendant un aller-retour réseau d'écriture (anti double-soumission). */
+  enCours: boolean;
   /** Message d'erreur destiné à l'utilisateur (échec d'opération, permission…). */
   erreur: string | null;
   reinitialiserErreur: () => void;
@@ -271,7 +274,64 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [etat, setEtat] = useState<EtatTrusta>(clientSupabase ? etatVide : etatInitial);
   const [pret, setPret] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const operationsEnCours = useRef(0);
   const idUtilisateur = utilisateur?.id ?? null;
+
+  // ---- Anti double-soumission : une seule écriture réseau à la fois ----
+  const demarrerOperation = useCallback((): boolean => {
+    if (operationsEnCours.current > 0) return false;
+    operationsEnCours.current += 1;
+    setEnCours(true);
+    return true;
+  }, []);
+
+  const terminerOperation = useCallback((): void => {
+    operationsEnCours.current = Math.max(0, operationsEnCours.current - 1);
+    if (operationsEnCours.current === 0) setEnCours(false);
+  }, []);
+
+  // ---- Contrôle d'accès centralisé avant toute écriture ----
+  const autoriser = useCallback(
+    (permission: keyof Permissions, message: string): boolean => {
+      if (!clientSupabase) return true; // mode démonstration local
+      if (!permissions[permission]) {
+        setErreur(message);
+        return false;
+      }
+      return true;
+    },
+    [permissions],
+  );
+
+  /**
+   * Exécute une écriture après vérification des permissions :
+   * `corps` met à jour l'état local (optimiste) et renvoie la promesse
+   * Supabase, ou null en mode démonstration locale.
+   */
+  const ecrire = useCallback(
+    (
+      permission: keyof Permissions | null,
+      message: string,
+      corps: () => PromiseLike<unknown> | null,
+    ): boolean => {
+      if (permission && !autoriser(permission, message)) return false;
+      if (!demarrerOperation()) return false;
+      try {
+        const promesse = corps();
+        if (!promesse) {
+          terminerOperation(); // mode local : terminé immédiatement
+          return true;
+        }
+        void Promise.resolve(promesse).finally(terminerOperation);
+        return true;
+      } catch {
+        terminerOperation();
+        return false;
+      }
+    },
+    [autoriser, demarrerOperation, terminerOperation],
+  );
 
   // ---- Chargement : Supabase si configuré, sinon démonstration locale ----
   useEffect(() => {
@@ -350,19 +410,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(CLE_STORAGE, JSON.stringify(etat));
   }, [etat, pret]);
 
-  // ---- Contrôle d'accès centralisé avant toute écriture ----
-  const autoriser = useCallback(
-    (permission: keyof Permissions, message: string): boolean => {
-      if (!clientSupabase) return true; // mode démonstration local
-      if (!permissions[permission]) {
-        setErreur(message);
-        return false;
-      }
-      return true;
-    },
-    [permissions],
-  );
-
   const nomAffiche = useCallback((): string => {
     return ficheMembre?.nom || etat.profil.nom.trim() || utilisateur?.email?.split("@")[0] || "Membre TRUSTA";
   }, [ficheMembre, etat.profil.nom, utilisateur]);
@@ -376,87 +423,97 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const ajouterPost = useCallback<ContexteTrusta["ajouterPost"]>(
     (post) => {
-      if (!autoriser("publier", "Connecte-toi pour publier une information.")) return;
-      const auteur = post.auteur.trim() || nomAffiche();
-      const nouveau: Post = {
-        ...post,
-        auteur,
-        auteurId: utilisateur?.id,
-        id: nouvelId(),
-        date: aujourd(),
-        statut: "ouvert",
-        reactions: 0,
-      };
-      setEtat((e) => ({ ...e, posts: [nouveau, ...e.posts] }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("posts")
-        .insert({
-          id: nouveau.id,
+      ecrire("publier", "Connecte-toi pour publier une information.", () => {
+        const auteur = post.auteur.trim() || nomAffiche();
+        const nouveau: Post = {
+          ...post,
           auteur,
-          auteur_id: utilisateur?.id ?? null,
-          intention: post.intention,
-          titre: post.titre,
-          contenu: post.contenu,
-        })
-        .then(({ error }) => journaliserErreur("publication", error));
+          auteurId: utilisateur?.id,
+          id: nouvelId(),
+          date: aujourd(),
+          statut: "ouvert",
+          reactions: 0,
+        };
+        setEtat((e) => ({ ...e, posts: [nouveau, ...e.posts] }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("posts")
+          .insert({
+            id: nouveau.id,
+            auteur,
+            auteur_id: utilisateur?.id ?? null,
+            intention: post.intention,
+            titre: post.titre,
+            contenu: post.contenu,
+          })
+          .then(({ error }) => journaliserErreur("publication", error));
+      });
     },
-    [autoriser, journaliserErreur, nomAffiche, utilisateur],
+    [ecrire, journaliserErreur, nomAffiche, utilisateur],
   );
 
   const resoudrePost = useCallback<ContexteTrusta["resoudrePost"]>(
     (id) => {
       if (!autoriser("publier", "Connecte-toi pour modifier une publication.")) return;
-      let statut: StatutPost = "ouvert";
-      let autoriseParRole = false;
-      setEtat((e) => ({
-        ...e,
-        posts: e.posts.map((p) => {
-          if (p.id !== id) return p;
-          const estAuteur = p.auteurId && utilisateur && p.auteurId === utilisateur.id;
-          const estLegacySansAuteur = !p.auteurId;
-          autoriseParRole = Boolean(estAuteur || estLegacySansAuteur || permissions.moderer);
-          if (!autoriseParRole) return p;
-          statut = p.statut === "ouvert" ? "resolu" : "ouvert";
-          return { ...p, statut };
-        }),
-      }));
-      if (!autoriseParRole) {
+      const cible = etat.posts.find((p) => p.id === id);
+      if (!cible) return;
+      const estAuteur = cible.auteurId && utilisateur && cible.auteurId === utilisateur.id;
+      const estLegacySansAuteur = !cible.auteurId;
+      if (!estAuteur && !estLegacySansAuteur && !permissions.moderer) {
         setErreur("Seul l'auteur ou un modérateur peut changer le statut de cette publication.");
         return;
       }
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("posts")
-        .update({ statut })
-        .eq("id", id)
-        .then(({ error }) => journaliserErreur("statut publication", error));
+      if (!demarrerOperation()) return;
+      const statut: StatutPost = cible.statut === "ouvert" ? "resolu" : "ouvert";
+      setEtat((e) => ({
+        ...e,
+        posts: e.posts.map((p) => (p.id === id ? { ...p, statut } : p)),
+      }));
+      if (!clientSupabase) {
+        terminerOperation();
+        return;
+      }
+      void Promise.resolve(
+        clientSupabase
+          .from("posts")
+          .update({ statut })
+          .eq("id", id)
+          .then(({ error }) => journaliserErreur("statut publication", error)),
+      ).finally(terminerOperation);
     },
-    [autoriser, journaliserErreur, permissions.moderer, utilisateur],
+    [autoriser, demarrerOperation, etat.posts, journaliserErreur, permissions.moderer, terminerOperation, utilisateur],
   );
 
   // Réaction atomique côté serveur (RPC reagir_post) : plus de perte
   // d'incrément en cas de clics simultanés. Rollback local en cas d'échec.
   const reagirPost = useCallback<ContexteTrusta["reagirPost"]>(
     (id) => {
+      if (!demarrerOperation()) return;
       setEtat((e) => ({
         ...e,
         posts: e.posts.map((p) => (p.id === id ? { ...p, reactions: p.reactions + 1 } : p)),
       }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .rpc("reagir_post", { p_post_id: id })
-        .then(({ error }) => {
+      if (!clientSupabase) {
+        terminerOperation();
+        return;
+      }
+      void Promise.resolve(
+        clientSupabase
+          .rpc("reagir_post", { p_post_id: id })
+          .then(({ error }) => {
           if (error) {
             journaliserErreur("soutien", error);
             setEtat((e) => ({
               ...e,
-              posts: e.posts.map((p) => (p.id === id ? { ...p, reactions: Math.max(0, p.reactions - 1) } : p)),
+              posts: e.posts.map((p) =>
+                p.id === id ? { ...p, reactions: Math.max(0, p.reactions - 1) } : p,
+              ),
             }));
           }
-        });
+          }),
+      ).finally(terminerOperation);
     },
-    [journaliserErreur],
+    [demarrerOperation, journaliserErreur, terminerOperation],
   );
 
   const transformerEnProjet = useCallback<ContexteTrusta["transformerEnProjet"]>(
@@ -467,6 +524,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setErreur("Seul l'auteur de l'idée ou un modérateur peut la convertir en projet.");
         return;
       }
+      if (!demarrerOperation()) return;
       const projetId = nouvelId();
       const roleId = nouvelId();
       const auteur = post.auteur;
@@ -488,8 +546,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           p.id === post.id ? { ...p, convertiEnProjet: projetId, statut: "resolu" as const } : p,
         ),
       }));
-      if (!clientSupabase) return;
-      (async () => {
+      if (!clientSupabase) {
+        terminerOperation();
+        return;
+      }
+      void (async () => {
         const { error: errProjet } = await clientSupabase!
           .from("projets")
           .insert({
@@ -509,372 +570,376 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           .update({ converti_en_projet: projetId, statut: "resolu" })
           .eq("id", post.id);
         journaliserErreur("conversion en projet (publication)", errPost);
-      })();
+      })().finally(terminerOperation);
     },
-    [autoriser, journaliserErreur, permissions.moderer, utilisateur],
+    [autoriser, demarrerOperation, journaliserErreur, permissions.moderer, terminerOperation, utilisateur],
   );
 
   const ajouterProjet = useCallback<ContexteTrusta["ajouterProjet"]>(
     (titre, description, auteur) => {
-      if (!autoriser("publier", "Connecte-toi pour lancer un projet.")) return;
-      const projet: Projet = {
-        id: nouvelId(),
-        titre,
-        description,
-        auteur,
-        auteurId: utilisateur?.id,
-        date: aujourd(),
-        statut: "en_cours",
-        roles: [],
-        besoins: [],
-      };
-      setEtat((e) => ({ ...e, projets: [projet, ...e.projets] }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("projets")
-        .insert({ id: projet.id, titre, description, auteur, auteur_id: utilisateur?.id ?? null })
-        .then(({ error }) => journaliserErreur("création projet", error));
+      ecrire("publier", "Connecte-toi pour lancer un projet.", () => {
+        const projet: Projet = {
+          id: nouvelId(),
+          titre,
+          description,
+          auteur,
+          auteurId: utilisateur?.id,
+          date: aujourd(),
+          statut: "en_cours",
+          roles: [],
+          besoins: [],
+        };
+        setEtat((e) => ({ ...e, projets: [projet, ...e.projets] }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("projets")
+          .insert({ id: projet.id, titre, description, auteur, auteur_id: utilisateur?.id ?? null })
+          .then(({ error }) => journaliserErreur("création projet", error));
+      });
     },
-    [autoriser, journaliserErreur, utilisateur],
+    [ecrire, journaliserErreur, utilisateur],
   );
 
   const ajouterRole = useCallback<ContexteTrusta["ajouterRole"]>(
     (projetId, nom) => {
-      if (!autoriser("publier", "Connecte-toi pour ajouter un rôle.")) return;
-      const role = { id: nouvelId(), nom };
-      setEtat((e) => ({
-        ...e,
-        projets: e.projets.map((p) => (p.id === projetId ? { ...p, roles: [...p.roles, role] } : p)),
-      }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("projet_roles")
-        .insert({ id: role.id, projet_id: projetId, nom })
-        .then(({ error }) => journaliserErreur("ajout rôle", error));
+      ecrire("publier", "Connecte-toi pour ajouter un rôle.", () => {
+        const role = { id: nouvelId(), nom };
+        setEtat((e) => ({
+          ...e,
+          projets: e.projets.map((p) => (p.id === projetId ? { ...p, roles: [...p.roles, role] } : p)),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("projet_roles")
+          .insert({ id: role.id, projet_id: projetId, nom })
+          .then(({ error }) => journaliserErreur("ajout rôle", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const occuperRole = useCallback<ContexteTrusta["occuperRole"]>(
     (projetId, roleId, personne) => {
-      if (!autoriser("publier", "Connecte-toi pour te porter volontaire.")) return;
-      setEtat((e) => ({
-        ...e,
-        projets: e.projets.map((p) =>
-          p.id === projetId
-            ? { ...p, roles: p.roles.map((r) => (r.id === roleId ? { ...r, occupePar: personne } : r)) }
-            : p,
-        ),
-      }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("projet_roles")
-        .update({ occupe_par: personne })
-        .eq("id", roleId)
-        .then(({ error }) => journaliserErreur("volontariat", error));
+      ecrire("publier", "Connecte-toi pour te porter volontaire.", () => {
+        setEtat((e) => ({
+          ...e,
+          projets: e.projets.map((p) =>
+            p.id === projetId
+              ? { ...p, roles: p.roles.map((r) => (r.id === roleId ? { ...r, occupePar: personne } : r)) }
+              : p,
+          ),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("projet_roles")
+          .update({ occupe_par: personne })
+          .eq("id", roleId)
+          .then(({ error }) => journaliserErreur("volontariat", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const ajouterBesoin = useCallback<ContexteTrusta["ajouterBesoin"]>(
     (projetId, besoin) => {
-      if (!autoriser("publier", "Connecte-toi pour ajouter un besoin.")) return;
-      const besoinComplet: Besoin = { ...besoin, id: nouvelId() };
-      setEtat((e) => ({
-        ...e,
-        projets: e.projets.map((p) => (p.id === projetId ? { ...p, besoins: [...p.besoins, besoinComplet] } : p)),
-      }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("besoins")
-        .insert({
-          id: besoinComplet.id,
-          projet_id: projetId,
-          type: besoinComplet.type,
-          libelle: besoinComplet.libelle,
-          quantite: besoinComplet.quantite ?? null,
-        })
-        .then(({ error }) => journaliserErreur("ajout besoin", error));
+      ecrire("publier", "Connecte-toi pour ajouter un besoin.", () => {
+        const besoinComplet: Besoin = { ...besoin, id: nouvelId() };
+        setEtat((e) => ({
+          ...e,
+          projets: e.projets.map((p) => (p.id === projetId ? { ...p, besoins: [...p.besoins, besoinComplet] } : p)),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("besoins")
+          .insert({
+            id: besoinComplet.id,
+            projet_id: projetId,
+            type: besoinComplet.type,
+            libelle: besoinComplet.libelle,
+            quantite: besoinComplet.quantite ?? null,
+          })
+          .then(({ error }) => journaliserErreur("ajout besoin", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const prendreBesoin = useCallback<ContexteTrusta["prendreBesoin"]>(
     (projetId, besoinId, personne) => {
-      if (!autoriser("publier", "Connecte-toi pour prendre en charge un besoin.")) return;
-      let prisPar: string | null = personne;
-      setEtat((e) => ({
-        ...e,
-        projets: e.projets.map((p) =>
-          p.id === projetId
-            ? {
-                ...p,
-                besoins: p.besoins.map((b) => {
-                  if (b.id !== besoinId) return b;
-                  prisPar = b.prisPar ? null : personne;
-                  return { ...b, prisPar: b.prisPar ? undefined : personne };
-                }),
-              }
-            : p,
-        ),
-      }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("besoins")
-        .update({ pris_par: prisPar })
-        .eq("id", besoinId)
-        .then(({ error }) => journaliserErreur("prise en charge", error));
+      ecrire("publier", "Connecte-toi pour prendre en charge un besoin.", () => {
+        let prisPar: string | null = personne;
+        setEtat((e) => ({
+          ...e,
+          projets: e.projets.map((p) =>
+            p.id === projetId
+              ? {
+                  ...p,
+                  besoins: p.besoins.map((b) => {
+                    if (b.id !== besoinId) return b;
+                    prisPar = b.prisPar ? null : personne;
+                    return { ...b, prisPar: b.prisPar ? undefined : personne };
+                  }),
+                }
+              : p,
+          ),
+        }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("besoins")
+          .update({ pris_par: prisPar })
+          .eq("id", besoinId)
+          .then(({ error }) => journaliserErreur("prise en charge", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const terminerProjet = useCallback<ContexteTrusta["terminerProjet"]>(
     (projetId) => {
       if (!autoriser("publier", "Connecte-toi pour modifier un projet.")) return;
-      let autorise = true;
-      setEtat((e) => ({
-        ...e,
-        projets: e.projets.map((p) => {
-          if (p.id !== projetId) return p;
-          autorise =
-            !clientSupabase ||
-            permissions.moderer ||
-            Boolean(p.auteurId && utilisateur && p.auteurId === utilisateur.id);
-          if (!autorise) return p;
-          return { ...p, statut: p.statut === "en_cours" ? ("termine" as const) : ("en_cours" as const) };
-        }),
-      }));
+      const cible = etat.projets.find((p) => p.id === projetId);
+      if (!cible) return;
+      const autorise =
+        !clientSupabase ||
+        permissions.moderer ||
+        Boolean(cible.auteurId && utilisateur && cible.auteurId === utilisateur.id);
       if (!autorise) {
         setErreur("Seul l'auteur du projet ou un modérateur peut changer son statut.");
         return;
       }
-      const cible = etat.projets.find((p) => p.id === projetId);
-      if (!cible) return;
-      const statut = cible.statut === "en_cours" ? "termine" : "en_cours";
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("projets")
-        .update({ statut })
-        .eq("id", projetId)
-        .then(({ error }) => journaliserErreur("statut projet", error));
+      if (!demarrerOperation()) return;
+      const statut: Projet["statut"] = cible.statut === "en_cours" ? "termine" : "en_cours";
+      setEtat((e) => ({
+        ...e,
+        projets: e.projets.map((p) => (p.id === projetId ? { ...p, statut } : p)),
+      }));
+      if (!clientSupabase) {
+        terminerOperation();
+        return;
+      }
+      void Promise.resolve(
+        clientSupabase
+          .from("projets")
+          .update({ statut })
+          .eq("id", projetId)
+          .then(({ error }) => journaliserErreur("statut projet", error)),
+      ).finally(terminerOperation);
     },
-    [autoriser, etat.projets, journaliserErreur, permissions.moderer, utilisateur],
+    [autoriser, demarrerOperation, etat.projets, journaliserErreur, permissions.moderer, terminerOperation, utilisateur],
   );
 
   const ajouterMembre = useCallback<ContexteTrusta["ajouterMembre"]>(
     (membre) => {
-      if (
-        !autoriser(
-          "moderer",
-          "La gestion des adhésions est réservée aux modérateurs.",
-        )
-      )
-        return;
-      const nouveau: Membre = { ...membre, id: nouvelId(), depuis: aujourd() };
-      setEtat((e) => ({ ...e, membres: [...e.membres, nouveau] }));
-      if (!clientSupabase) return;
-      // Fiche sans compte Auth : la liaison se fera à la première connexion.
-      clientSupabase
-        .from("membres")
-        .insert({
-          nom: nouveau.nom,
-          role: "membre",
-          quartier: nouveau.quartier ?? null,
-          telephone: nouveau.telephone ?? null,
-          depuis: nouveau.depuis,
-        })
-        .then(({ error }) => journaliserErreur("ajout membre", error));
+      ecrire(
+        "moderer",
+        "La gestion des adhésions est réservée aux modérateurs.",
+        () => {
+          const nouveau: Membre = { ...membre, id: nouvelId(), depuis: aujourd() };
+          setEtat((e) => ({ ...e, membres: [...e.membres, nouveau] }));
+          if (!clientSupabase) return null;
+          // Fiche sans compte Auth : la liaison se fera à la première connexion.
+          return clientSupabase
+            .from("membres")
+            .insert({
+              nom: nouveau.nom,
+              role: "membre",
+              quartier: nouveau.quartier ?? null,
+              telephone: nouveau.telephone ?? null,
+              depuis: nouveau.depuis,
+            })
+            .then(({ error }) => journaliserErreur("ajout membre", error));
+        },
+      );
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const supprimerMembre = useCallback<ContexteTrusta["supprimerMembre"]>(
     (id) => {
-      if (!autoriser("moderer", "La suppression d'un membre est réservée aux modérateurs.")) return;
-      setEtat((e) => ({ ...e, membres: e.membres.filter((m) => m.id !== id) }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("membres")
-        .delete()
-        .eq("id", id)
-        .then(({ error }) => journaliserErreur("suppression membre", error));
+      ecrire("moderer", "La suppression d'un membre est réservée aux modérateurs.", () => {
+        setEtat((e) => ({ ...e, membres: e.membres.filter((m) => m.id !== id) }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("membres")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => journaliserErreur("suppression membre", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const ajouterCotisation = useCallback<ContexteTrusta["ajouterCotisation"]>(
     (cotisation) => {
-      if (
-        !autoriser(
-          "gererFinances",
-          "Les cotisations sont réservées au trésorier (et aux administrateurs).",
-        )
-      )
-        return;
-      const id = nouvelId();
-      setEtat((e) => ({ ...e, cotisations: [...e.cotisations, { ...cotisation, id }] }));
-      if (!clientSupabase) return;
-      const membre = etat.membres.find((m) => m.nom === cotisation.membre);
-      if (!membre) {
-        journaliserErreur(
-          "cotisation",
-          { message: `membre introuvable en base : ${cotisation.membre}` },
-        );
-        return;
-      }
-      clientSupabase
-        .from("cotisations")
-        .insert({
-          id,
-          membre_id: membre.id,
-          montant: cotisation.montant,
-          periode: cotisation.periode,
-          payee: cotisation.payee,
-        })
-        .then(({ error }) => journaliserErreur("cotisation", error));
+      ecrire(
+        "gererFinances",
+        "Les cotisations sont réservées au trésorier (et aux administrateurs).",
+        () => {
+          const id = nouvelId();
+          setEtat((e) => ({ ...e, cotisations: [...e.cotisations, { ...cotisation, id }] }));
+          if (!clientSupabase) return null;
+          const membre = etat.membres.find((m) => m.nom === cotisation.membre);
+          if (!membre) {
+            journaliserErreur(
+              "cotisation",
+              { message: `membre introuvable en base : ${cotisation.membre}` },
+            );
+            return null;
+          }
+          return clientSupabase
+            .from("cotisations")
+            .insert({
+              id,
+              membre_id: membre.id,
+              montant: cotisation.montant,
+              periode: cotisation.periode,
+              payee: cotisation.payee,
+            })
+            .then(({ error }) => journaliserErreur("cotisation", error));
+        },
+      );
     },
-    [autoriser, etat.membres, journaliserErreur],
+    [ecrire, etat.membres, journaliserErreur],
   );
 
   const basculerCotisation = useCallback<ContexteTrusta["basculerCotisation"]>(
     (id) => {
-      if (
-        !autoriser(
-          "gererFinances",
-          "La validation des paiements est réservée au trésorier (et aux administrateurs).",
-        )
-      )
-        return;
-      let payee = false;
-      setEtat((e) => ({
-        ...e,
-        cotisations: e.cotisations.map((c) => {
-          if (c.id !== id) return c;
-          payee = !c.payee;
-          return { ...c, payee };
-        }),
-      }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("cotisations")
-        .update({ payee })
-        .eq("id", id)
-        .then(({ error }) => {
-          if (error) {
-            journaliserErreur("statut cotisation", error);
-            // rollback
-            setEtat((e) => ({
-              ...e,
-              cotisations: e.cotisations.map((c) => (c.id === id ? { ...c, payee: !payee } : c)),
-            }));
-          }
-        });
+      ecrire(
+        "gererFinances",
+        "La validation des paiements est réservée au trésorier (et aux administrateurs).",
+        () => {
+          let payee = false;
+          setEtat((e) => ({
+            ...e,
+            cotisations: e.cotisations.map((c) => {
+              if (c.id !== id) return c;
+              payee = !c.payee;
+              return { ...c, payee };
+            }),
+          }));
+          if (!clientSupabase) return null;
+          return clientSupabase
+            .from("cotisations")
+            .update({ payee })
+            .eq("id", id)
+            .then(({ error }) => {
+              if (error) {
+                journaliserErreur("statut cotisation", error);
+                // rollback
+                setEtat((e) => ({
+                  ...e,
+                  cotisations: e.cotisations.map((c) => (c.id === id ? { ...c, payee: !payee } : c)),
+                }));
+              }
+            });
+        },
+      );
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const ajouterTour = useCallback<ContexteTrusta["ajouterTour"]>(
     (tour) => {
-      if (
-        !autoriser(
-          "gererFinances",
-          "Les tours de part sont réservés au trésorier (et aux administrateurs).",
-        )
-      )
-        return;
-      const id = nouvelId();
-      setEtat((e) => ({ ...e, tours: [...e.tours, { ...tour, id }] }));
-      if (!clientSupabase) return;
-      const membre = etat.membres.find((m) => m.nom === tour.beneficiaire);
-      if (!membre) {
-        journaliserErreur("tour de part", { message: `membre introuvable : ${tour.beneficiaire}` });
-        return;
-      }
-      clientSupabase
-        .from("tours_de_part")
-        .insert({
-          id,
-          membre_id: membre.id,
-          montant: tour.montant,
-          date_tour: tour.date,
-          statut: tour.statut,
-        })
-        .then(({ error }) => journaliserErreur("tour de part", error));
+      ecrire(
+        "gererFinances",
+        "Les tours de part sont réservés au trésorier (et aux administrateurs).",
+        () => {
+          const id = nouvelId();
+          setEtat((e) => ({ ...e, tours: [...e.tours, { ...tour, id }] }));
+          if (!clientSupabase) return null;
+          const membre = etat.membres.find((m) => m.nom === tour.beneficiaire);
+          if (!membre) {
+            journaliserErreur("tour de part", { message: `membre introuvable : ${tour.beneficiaire}` });
+            return null;
+          }
+          return clientSupabase
+            .from("tours_de_part")
+            .insert({
+              id,
+              membre_id: membre.id,
+              montant: tour.montant,
+              date_tour: tour.date,
+              statut: tour.statut,
+            })
+            .then(({ error }) => journaliserErreur("tour de part", error));
+        },
+      );
     },
-    [autoriser, etat.membres, journaliserErreur],
+    [ecrire, etat.membres, journaliserErreur],
   );
 
   const verserTour = useCallback<ContexteTrusta["verserTour"]>(
     (id) => {
-      if (
-        !autoriser(
-          "gererFinances",
-          "La validation des versements est réservée au trésorier (et aux administrateurs).",
-        )
-      )
-        return;
-      let statut: TourDePart["statut"] = "a_venir";
-      setEtat((e) => ({
-        ...e,
-        tours: e.tours.map((t) => {
-          if (t.id !== id) return t;
-          statut = t.statut === "a_venir" ? "verse" : "a_venir";
-          return { ...t, statut };
-        }),
-      }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("tours_de_part")
-        .update({ statut })
-        .eq("id", id)
-        .then(({ error }) => {
-          if (error) {
-            journaliserErreur("versement tour", error);
-            setEtat((e) => ({
-              ...e,
-              tours: e.tours.map((t) =>
-                t.id === id ? { ...t, statut: statut === "verse" ? "a_venir" : "verse" } : t,
-              ),
-            }));
-          }
-        });
+      ecrire(
+        "gererFinances",
+        "La validation des versements est réservée au trésorier (et aux administrateurs).",
+        () => {
+          let statut: TourDePart["statut"] = "a_venir";
+          setEtat((e) => ({
+            ...e,
+            tours: e.tours.map((t) => {
+              if (t.id !== id) return t;
+              statut = t.statut === "a_venir" ? "verse" : "a_venir";
+              return { ...t, statut };
+            }),
+          }));
+          if (!clientSupabase) return null;
+          return clientSupabase
+            .from("tours_de_part")
+            .update({ statut })
+            .eq("id", id)
+            .then(({ error }) => {
+              if (error) {
+                journaliserErreur("versement tour", error);
+                setEtat((e) => ({
+                  ...e,
+                  tours: e.tours.map((t) =>
+                    t.id === id ? { ...t, statut: statut === "verse" ? "a_venir" : "verse" } : t,
+                  ),
+                }));
+              }
+            });
+        },
+      );
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const ajouterRegle = useCallback<ContexteTrusta["ajouterRegle"]>(
     (texte) => {
-      if (!autoriser("moderer", "La gestion des règles est réservée aux modérateurs.")) return;
-      const regle = { id: nouvelId(), texte };
-      setEtat((e) => ({ ...e, regles: [...e.regles, regle] }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("regles")
-        .insert({ texte })
-        .then(({ error }) => journaliserErreur("ajout règle", error));
+      ecrire("moderer", "La gestion des règles est réservée aux modérateurs.", () => {
+        const regle = { id: nouvelId(), texte };
+        setEtat((e) => ({ ...e, regles: [...e.regles, regle] }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("regles")
+          .insert({ texte })
+          .then(({ error }) => journaliserErreur("ajout règle", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   const supprimerRegle = useCallback<ContexteTrusta["supprimerRegle"]>(
     (id) => {
-      if (!autoriser("moderer", "La suppression d'une règle est réservée aux modérateurs.")) return;
-      setEtat((e) => ({ ...e, regles: e.regles.filter((r) => r.id !== id) }));
-      if (!clientSupabase) return;
-      clientSupabase
-        .from("regles")
-        .delete()
-        .eq("id", id)
-        .then(({ error }) => journaliserErreur("suppression règle", error));
+      ecrire("moderer", "La suppression d'une règle est réservée aux modérateurs.", () => {
+        setEtat((e) => ({ ...e, regles: e.regles.filter((r) => r.id !== id) }));
+        if (!clientSupabase) return null;
+        return clientSupabase
+          .from("regles")
+          .delete()
+          .eq("id", id)
+          .then(({ error }) => journaliserErreur("suppression règle", error));
+      });
     },
-    [autoriser, journaliserErreur],
+    [ecrire, journaliserErreur],
   );
 
   // Profil : enregistré dans public.profils (compte connecté) sinon localStorage.
   const majProfil = useCallback<ContexteTrusta["majProfil"]>(
     (profil) => {
-      setEtat((e) => ({ ...e, profil }));
       if (!clientSupabase) {
+        setEtat((e) => ({ ...e, profil }));
         window.localStorage.setItem(CLE_PROFIL, JSON.stringify(profil));
         return;
       }
@@ -882,19 +947,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setErreur("Connecte-toi pour enregistrer ton profil dans la communauté.");
         return;
       }
-      clientSupabase
-        .from("profils")
-        .upsert({
-          id: utilisateur.id,
-          nom: profil.nom,
-          quartier: profil.quartier || null,
-          telephone: profil.telephone || null,
-          competences: profil.competences || null,
-          bio: profil.bio || null,
-        })
-        .then(({ error }) => journaliserErreur("profil", error));
+      ecrire(null, "", () =>
+        clientSupabase!
+          .from("profils")
+          .upsert({
+            id: utilisateur.id,
+            nom: profil.nom,
+            quartier: profil.quartier || null,
+            telephone: profil.telephone || null,
+            competences: profil.competences || null,
+            bio: profil.bio || null,
+          })
+          .then(({ error }) => journaliserErreur("profil", error)),
+      );
     },
-    [journaliserErreur, utilisateur],
+    [ecrire, journaliserErreur, utilisateur],
   );
 
   const supprimerProfil = useCallback<ContexteTrusta["supprimerProfil"]>(() => {
@@ -907,6 +974,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       value={{
         ...etat,
         pret,
+        enCours,
         erreur,
         reinitialiserErreur: () => setErreur(null),
         modeDemo: !clientSupabase,
