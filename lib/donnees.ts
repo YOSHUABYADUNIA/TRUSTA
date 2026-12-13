@@ -1,6 +1,9 @@
 import type {
+  Conversation,
   Cotisation,
   Membre,
+  MessageConversation,
+  NotificationItem,
   Post,
   Profil,
   Projet,
@@ -17,6 +20,9 @@ export interface EtatTrusta {
   tours: TourDePart[];
   regles: Regle[];
   signalements: Signalement[];
+  conversations: Conversation[];
+  messages: MessageConversation[];
+  notifications: NotificationItem[];
   profil: Profil;
 }
 
@@ -149,6 +155,82 @@ export const etatInitial: EtatTrusta = {
       traitePar: "Awa D.",
       traiteA: "2026-12-09T18:30:00.000Z",
       date: "2026-12-08",
+    },
+  ],
+  conversations: [
+    {
+      id: "cv1",
+      type: "direct",
+      participants: [
+        { userId: "demo-moi", nom: "Moi" },
+        { userId: "demo-awa", nom: "Awa D." },
+      ],
+      creePar: "demo-awa",
+      dernierMessageA: "2026-12-11T09:12:00.000Z",
+      dernierLuA: "2026-12-11T09:12:00.000Z",
+    },
+    {
+      id: "cv2",
+      type: "groupe",
+      titre: "Projet puits — Ouakam",
+      participants: [
+        { userId: "demo-moi", nom: "Moi" },
+        { userId: "demo-moussa", nom: "Moussa T." },
+        { userId: "demo-ibrahima", nom: "Ibrahima S." },
+      ],
+      creePar: "demo-moussa",
+      dernierMessageA: "2026-12-11T18:45:00.000Z",
+    },
+  ],
+  messages: [
+    {
+      id: "ms1",
+      conversationId: "cv1",
+      auteurId: "demo-awa",
+      auteur: "Awa D.",
+      contenu: "Bonjour ! Merci encore pour samedi, le déménagement s'est très bien passé.",
+      date: "2026-12-11T09:10:00.000Z",
+    },
+    {
+      id: "ms2",
+      conversationId: "cv1",
+      auteurId: "demo-moi",
+      auteur: "Moi",
+      contenu: "Avec plaisir ! Le petit-déjeuner était excellent. 🙂",
+      date: "2026-12-11T09:12:00.000Z",
+    },
+    {
+      id: "ms3",
+      conversationId: "cv2",
+      auteurId: "demo-moussa",
+      auteur: "Moussa T.",
+      contenu: "La cotisation du projet puits est à 60 %. On planifie la foreuse pour la semaine prochaine ?",
+      date: "2026-12-11T18:40:00.000Z",
+    },
+    {
+      id: "ms4",
+      conversationId: "cv2",
+      auteurId: "demo-ibrahima",
+      auteur: "Ibrahima S.",
+      contenu: "Je confirme la disponibilité du matériel pour jeudi matin.",
+      date: "2026-12-11T18:45:00.000Z",
+    },
+  ],
+  notifications: [
+    {
+      id: "nt1",
+      type: "message",
+      titre: "Nouveau message dans « Projet puits — Ouakam »",
+      lien: "/messages?c=cv2",
+      lu: false,
+      date: "2026-12-11T18:45:00.000Z",
+    },
+    {
+      id: "nt2",
+      type: "role",
+      titre: "Ton rôle dans la communauté est maintenant : trésorier.",
+      lu: true,
+      date: "2026-12-05T10:00:00.000Z",
     },
   ],
   profil: {
