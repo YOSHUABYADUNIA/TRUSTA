@@ -293,7 +293,7 @@ async function lireEtatLocal(): Promise<EtatTrusta> {
 async function chargerDepuisSupabase(
   idUtilisateur: string | null,
 ): Promise<Omit<EtatTrusta, "profil">> {
-  const [posts, projets, roles, besoins, membres, cotisations, tours, regles, signalements] =
+  const [posts, projets, roles, besoins, membres, cotisations, tours, regles] =
     await Promise.all([
       clientSupabase!.from("posts").select("*").order("created_at", { ascending: false }).limit(100),
       clientSupabase!.from("projets").select("*").order("created_at", { ascending: false }),
@@ -303,16 +303,9 @@ async function chargerDepuisSupabase(
       clientSupabase!.from("cotisations").select("*, membres(nom)").order("created_at", { ascending: false }),
       clientSupabase!.from("tours_de_part").select("*, membres(nom)").order("date_tour"),
       clientSupabase!.from("regles").select("*").order("created_at"),
-      // La RLS ne renvoie que les signalements visibles par l'utilisateur
-      // (les siens, plus tous ceux de la modération). Les FK pointent vers
-      // auth.users : les noms sont résolus côté interface via les fiches.
-      clientSupabase!
-        .from("signalements")
-        .select("*")
-        .order("created_at", { ascending: false }),
     ]);
 
-  for (const res of [posts, projets, roles, besoins, membres, cotisations, tours, regles, signalements]) {
+  for (const res of [posts, projets, roles, besoins, membres, cotisations, tours, regles]) {
     if (res.error) throw new Error(res.error.message);
   }
 
@@ -324,7 +317,22 @@ async function chargerDepuisSupabase(
   const cotisationsData = cotisations.data as CotisationRow[];
   const toursData = tours.data as TourRow[];
   const reglesData = regles.data as RegleRow[];
-  const signalementsData = signalements.data as SignalementRow[];
+
+  // Signalements : si la migration 0005 n'est pas encore appliquée, on
+  // dégrade proprement (liste vide) au lieu de faire basculer toute
+  // l'application en mode démonstration. La RLS ne renvoie que les
+  // signalements visibles par l'utilisateur.
+  let signalementsData: SignalementRow[] = [];
+  try {
+    const { data, error } = await clientSupabase!
+      .from("signalements")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    signalementsData = (data ?? []) as SignalementRow[];
+  } catch (err) {
+    console.error("TRUSTA · signalements indisponibles (migration 0005 appliquée ?) :", err);
+  }
 
   // Résolution des noms par identité réelle (user_id) — jamais par nom.
   const nomParUserId = new Map<string, string>();

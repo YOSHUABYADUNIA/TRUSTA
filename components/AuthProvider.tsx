@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { clientSupabase } from "@/lib/supabase";
-import type { RoleMembre } from "@/lib/types";
+import type { RoleMembre, StatutMembre } from "@/lib/types";
 
 /**
  * Identité et permissions.
@@ -62,6 +62,8 @@ export interface FicheMembre {
   membreId: string;
   nom: string;
   role: RoleMembre;
+  /** Suspension administrative (migration 0005/0007) : bloque les écritures. */
+  statut?: StatutMembre;
 }
 
 interface ContexteAuth {
@@ -72,6 +74,8 @@ interface ContexteAuth {
   /** Fiche membre liée au compte Auth (rôle, id). */
   ficheMembre: FicheMembre | null;
   permissions: Permissions;
+  /** Compte suspendu par l'administration : écritures bloquées. */
+  compteSuspendu: boolean;
   /** Supabase est configuré : l'authentification est réelle. */
   modeAuth: boolean;
   inscription: (
@@ -96,7 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!clientSupabase) return;
     const { data, error } = await clientSupabase
       .from("membres")
-      .select("id, nom, role")
+      .select("id, nom, role, statut")
       .eq("user_id", utilisateur.id)
       .maybeSingle();
     if (error) {
@@ -105,7 +109,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (data) {
-      setFicheMembre({ membreId: data.id, nom: data.nom, role: data.role as RoleMembre });
+      setFicheMembre({
+        membreId: data.id,
+        nom: data.nom,
+        role: data.role as RoleMembre,
+        statut: (data.statut as StatutMembre | null) ?? "actif",
+      });
       return;
     }
     // Compte sans fiche membre (créé avant la migration 0003) : auto-adhésion
@@ -116,15 +125,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       "Membre TRUSTA";
     const { data: cree, error: errInsert } = await clientSupabase
       .from("membres")
-      .insert({ nom, role: "membre", user_id: utilisateur.id })
-      .select("id, nom, role")
+      .insert({ nom, role: "membre", statut: "actif", user_id: utilisateur.id })
+      .select("id, nom, role, statut")
       .single();
     if (errInsert) {
       console.error("TRUSTA · auto-adhésion impossible :", errInsert.message);
       setFicheMembre(null);
       return;
     }
-    setFicheMembre({ membreId: cree.id, nom: cree.nom, role: cree.role as RoleMembre });
+    setFicheMembre({
+      membreId: cree.id,
+      nom: cree.nom,
+      role: cree.role as RoleMembre,
+      statut: (cree.statut as StatutMembre | null) ?? "actif",
+    });
   }, []);
 
   useEffect(() => {
@@ -203,6 +217,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const modeAuth = Boolean(clientSupabase);
 
+  // Un compte suspendu perd toutes les permissions côté interface.
+  // (Le serveur l'applique aussi : migration 0007, est_membre_actif.)
+  const compteSuspendu = ficheMembre?.statut === "suspendu";
+  const permissions = !modeAuth
+    ? permissionsLocal
+    : compteSuspendu
+      ? permissionsInvite
+      : permissionsPour(ficheMembre?.role ?? null);
+
   return (
     <Ctx.Provider
       value={{
@@ -210,7 +233,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         utilisateur: session?.user ?? null,
         ficheMembre,
-        permissions: modeAuth ? permissionsPour(ficheMembre?.role ?? null) : permissionsLocal,
+        permissions,
+        compteSuspendu,
         modeAuth,
         inscription,
         connexion,

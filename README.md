@@ -54,6 +54,20 @@ Les migrations SQL se trouvent dans `supabase/migrations/` :
   `tours_de_part`, `projets`, `projet_roles`, `besoins`, `posts`), types énumérés, index,
   trigger `updated_at` et politiques RLS.
 - `0002_seed_demo.sql` — jeu de données de démonstration (optionnel).
+- `0003_securite_identite_roles.sql` — identité (`auth.uid()`), rôles serveur, RLS
+  moindre privilège, trigger d'adhésion automatique, réactions atomiques.
+- `0004_traceabilite_financiere.sql` — statuts de paiement (attendu/déclaré/confirmé/
+  rejeté/annulé/remboursé) validés par RPC trésorier, journal d'audit, vue de rapport.
+- `0005_administration_moderation.sql` — gestion des rôles et suspensions par RPC
+  administrateur, table `signalements` traitée par la modération.
+- `0006_messagerie_notifications.sql` — conversations cloisonnées par RLS, messages,
+  notifications par triggers, préparation du temps réel.
+- `0007_correctifs_securite_audit.sql` — correctifs d'audit : interdiction de modifier
+  son propre rôle (privilèges de colonnes), cloisonnement strict des conversations,
+  suspension effective, auto-adhésion en son nom, compteur de réactions protégé.
+
+> **Ordre d'application obligatoire** : 0001 → 0003 → 0004 → 0005 → 0006 → 0007
+> (0002 uniquement en développement). **Sauvegarde de la base avant chaque migration.**
 
 ### Application du schéma
 
