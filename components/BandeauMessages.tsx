@@ -1,12 +1,24 @@
 "use client";
 
+import { useAuth } from "@/components/AuthProvider";
 import { useTrusta } from "@/components/StoreProvider";
 
-/** Bandeaux globaux : mode démonstration et messages d'erreur visibles. */
+/** Bandeaux globaux : mode démonstration, suspension, messages d'erreur. */
 export function BandeauMessages() {
   const { erreur, reinitialiserErreur, modeDemo } = useTrusta();
+  const { compteSuspendu, modeAuth } = useAuth();
   return (
     <>
+      {modeAuth && compteSuspendu && (
+        <div
+          role="alert"
+          className="bg-red-700 text-white text-xs sm:text-sm font-semibold text-center px-4 py-2"
+        >
+          Ton compte est suspendu par l&apos;administration : tu peux consulter la communauté,
+          mais tu ne peux plus publier, cotiser ni écrire tant que ton compte n&apos;est pas
+          réactivé.
+        </div>
+      )}
       {modeDemo && (
         <div className="bg-[#e9cf7a] text-[#062a1f] text-xs sm:text-sm font-semibold text-center px-4 py-2">
           Mode démonstration : Supabase n&apos;est pas configuré, les données restent locales à ton
